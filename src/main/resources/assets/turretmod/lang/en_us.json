@@ -27,5 +27,10 @@
  "subtitles.turretmod.ui_arm": "Turret controls",
  "subtitles.turretmod.ui_safe": "Turret controls",
  "subtitles.turretmod.ui_load": "Turret controls",
- "subtitles.turretmod.ui_upgrade": "Turret controls"
+ "subtitles.turretmod.ui_upgrade": "Turret controls",
+ "block.turretmod.rocket_turret": "Rocket Turret",
+ "item.turretmod.rocket": "Turret Rocket",
+ "gui.turretmod.rocket_title": "SENTRY RPG-7",
+ "subtitles.turretmod.rocket_launch": "Rocket launches",
+ "subtitles.turretmod.rocket_lock": "Target lock"
 }

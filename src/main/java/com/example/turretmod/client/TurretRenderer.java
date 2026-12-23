@@ -14,15 +14,20 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.client.renderer.LevelRenderer;
 
 public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
     private static final ResourceLocation BODY = texture("body");
-    private static final ResourceLocation BARREL = texture("barrel");
     private static final ResourceLocation STEEL = texture("steel");
+    private static final ResourceLocation DARK = texture("dark");
+    private static final ResourceLocation BARREL = texture("barrel");
+    private static final ResourceLocation ARMOR = texture("armor");
     private static final ResourceLocation AMMO_BOX = texture("ammo_box");
-    private static final ResourceLocation FLASH = texture("muzzle_flash");
-    private static final ResourceLocation TRACER = texture("tracer");
+    private static final ResourceLocation LENS = texture("lens");
+    private static final ResourceLocation WARHEAD = texture("warhead");
     private static final ResourceLocation BRASS = texture("brass");
+    private static final ResourceLocation MUZZLE_FLASH = texture("muzzle_flash");
+    private static final ResourceLocation TRACER = texture("tracer");
     private static final int FULL_BRIGHT = 0xF000F0;
 
     private static ResourceLocation texture(String name) {
@@ -35,94 +40,169 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
     @Override
     public void render(TurretBlockEntity turret, float partial, PoseStack pose, MultiBufferSource buffers,
                        int light, int overlay) {
-        renderCasings(turret, partial, pose, buffers, light, overlay);
-
-        Entity target = turret.getTargetEntity();
-        if (turret.isFiring() && target != null && turret.getLevel() != null) {
-            renderGunfire(turret, target, partial, pose, buffers, overlay);
-        }
+        float yaw = Mth.rotLerp(partial, turret.oldYaw, turret.yaw);
+        float pitch = Mth.lerp(partial, turret.oldPitch, turret.pitch);
+        Vec3 pivot = Vec3.atLowerCornerOf(turret.getBlockPos()).add(0.5, 0.95, 0.5);
 
         pose.pushPose();
         pose.translate(0.5, 0.95, 0.5);
-        pose.mulPose(Axis.YP.rotationDegrees(Mth.rotLerp(partial, turret.oldYaw, turret.yaw)));
-        pose.mulPose(Axis.XP.rotationDegrees(-Mth.lerp(partial, turret.oldPitch, turret.pitch)));
+        renderCasings(turret, partial, pose, buffers, light, overlay);
+        renderRockets(turret, partial, pivot, pose, buffers, overlay);
+        renderTracers(turret, partial, pose, buffers, overlay);
 
-        // Receiver, motor, sight, ammo box and feed chute (the gun points along +Z)
-        cube(BODY, -3, -3, -5, 6, 6, 8, pose, buffers, light, overlay);
-        cube(STEEL, -2, -2, -7, 4, 4, 2, pose, buffers, light, overlay);
-        cube(BARREL, -0.5F, 3, -3, 1, 2, 4, pose, buffers, light, overlay);
-        cube(AMMO_BOX, 4, -5, -4, 4, 6, 6, pose, buffers, light, overlay);
-        cube(STEEL, 3, -1, -2, 1.5F, 1.5F, 2, pose, buffers, light, overlay);
+        // Turntable and mount: turns left and right only
+        pose.mulPose(Axis.YP.rotationDegrees(yaw));
+        cube(STEEL, -4, -6.6F, -4, 8, 1, 8, pose, buffers, light, overlay);
+        pose.pushPose();
+        pose.mulPose(Axis.YP.rotationDegrees(45));
+        cube(DARK, -3.5F, -6.8F, -3.5F, 7, 1.4F, 7, pose, buffers, light, overlay);
+        pose.popPose();
+        cube(BODY, -2, -5.6F, -2, 4, 2, 4, pose, buffers, light, overlay);
+        boolean rocket = turret.isRocket();
+        float arm = rocket ? 2.2F : 3.6F;
+        cube(BODY, -arm - 1, -4.6F, -1.5F, arm * 2 + 2, 1.2F, 3, pose, buffers, light, overlay);
+        for (int side = -1; side <= 1; side += 2) {
+            cube(ARMOR, side * arm - 0.5F, -4, -1.8F, 1, 5, 3.6F, pose, buffers, light, overlay);
+            cube(STEEL, side * arm - 0.8F, -0.9F, -0.9F, 1.6F, 1.8F, 1.8F, pose, buffers, light, overlay);
+        }
 
-        // Six spinning barrels around a spindle
+        // The weapon itself also tilts up and down
+        pose.mulPose(Axis.XP.rotationDegrees(-pitch));
+        if (rocket) {
+            renderLauncher(pose, buffers, light, overlay);
+        } else {
+            renderMinigun(turret, partial, pose, buffers, light, overlay);
+        }
+        pose.popPose();
+    }
+
+    private void renderMinigun(TurretBlockEntity turret, float partial, PoseStack pose, MultiBufferSource buffers,
+                               int light, int overlay) {
+        // Receiver with top cover, rear drive motor and grips
+        cube(BODY, -2.8F, -2.6F, -5, 5.6F, 5.2F, 8, pose, buffers, light, overlay);
+        cube(STEEL, -2.2F, 2.6F, -4, 4.4F, 0.7F, 6, pose, buffers, light, overlay);
+        cube(DARK, -2, -2, -7.5F, 4, 4, 2.5F, pose, buffers, light, overlay);
+        cube(STEEL, -1.4F, -1.4F, -9, 2.8F, 2.8F, 1.5F, pose, buffers, light, overlay);
+        cube(DARK, -2.6F, -2.6F, -8.2F, 0.8F, 2, 0.8F, pose, buffers, light, overlay);
+        cube(DARK, 1.8F, -2.6F, -8.2F, 0.8F, 2, 0.8F, pose, buffers, light, overlay);
+        // Optic with a red lens
+        cube(DARK, -0.4F, 3.3F, -2, 0.8F, 0.8F, 2, pose, buffers, light, overlay);
+        cube(BODY, -1, 4, -3, 2, 2, 4.5F, pose, buffers, light, overlay);
+        cube(LENS, -0.7F, 4.3F, 1.5F, 1.4F, 1.4F, 0.3F, pose, buffers, FULL_BRIGHT, overlay);
+        // Ejection port on the right side
+        cube(STEEL, -3.3F, -1.2F, -2.5F, 0.6F, 2.4F, 4, pose, buffers, light, overlay);
+        cube(DARK, -3.45F, -0.6F, -1.8F, 0.3F, 1.2F, 2.6F, pose, buffers, light, overlay);
+        // Ammo box and linked feed chute on the left
+        cube(AMMO_BOX, 4.4F, -6, -4.5F, 4, 5, 6, pose, buffers, light, overlay);
+        cube(DARK, 4.6F, -1, -4.3F, 3.6F, 0.5F, 5.6F, pose, buffers, light, overlay);
+        float[][] chute = {{5.2F, -0.8F}, {4.8F, 0.1F}, {4.1F, 0.7F}, {3.2F, 0.8F}};
+        for (float[] link : chute) {
+            cube(STEEL, link[0] - 0.5F, link[1], -2, 1.1F, 0.9F, 2.4F, pose, buffers, light, overlay);
+            cube(BRASS, link[0] - 0.2F, link[1] + 0.9F, -1.8F, 0.5F, 0.4F, 2, pose, buffers, light, overlay);
+        }
+        // Front bearing
+        cube(STEEL, -2.4F, -2.4F, 3, 4.8F, 4.8F, 1.2F, pose, buffers, light, overlay);
+
+        boolean flash = turret.isFiring() && turret.getLevel() != null && turret.getLevel().getGameTime() % 2 == 0;
+        pose.pushPose();
         pose.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(partial, turret.oldSpin, turret.spin)));
-        cube(BODY, -0.6F, -0.6F, 3, 1.2F, 1.2F, 9, pose, buffers, light, overlay);
+        cube(DARK, -0.7F, -0.7F, 4, 1.4F, 1.4F, 11, pose, buffers, light, overlay);
         for (int i = 0; i < 6; i++) {
             pose.pushPose();
             pose.mulPose(Axis.ZP.rotationDegrees(i * 60F));
-            cube(BARREL, -0.6F, 1.4F, 3, 1.2F, 1.2F, 12, pose, buffers, light, overlay);
-            cube(STEEL, -1.5F, 0.9F, 6, 3, 2.2F, 1, pose, buffers, light, overlay);
-            cube(STEEL, -1.5F, 0.9F, 13, 3, 2.2F, 1, pose, buffers, light, overlay);
+            cube(BARREL, -0.55F, 1.25F, 4.2F, 1.1F, 1.1F, 13, pose, buffers, light, overlay);
+            cube(DARK, -0.7F, 1.1F, 17.2F, 1.4F, 1.4F, 1, pose, buffers, light, overlay);
+            for (float z : new float[]{5, 10.5F, 15.5F}) {
+                cube(STEEL, -1.3F, 0.7F, z, 2.6F, 2.1F, 0.8F, pose, buffers, light, overlay);
+            }
             pose.popPose();
         }
         pose.popPose();
+
+        if (flash) {
+            pose.pushPose();
+            pose.mulPose(Axis.ZP.rotationDegrees((turret.getLevel().getGameTime() % 360) * 73F));
+            cube(MUZZLE_FLASH, -5, 0, 16, 10, 0.02F, 10, pose, buffers, FULL_BRIGHT, overlay);
+            cube(MUZZLE_FLASH, 0, -5, 16, 0.02F, 10, 10, pose, buffers, FULL_BRIGHT, overlay);
+            cube(MUZZLE_FLASH, -4, -4, 18.6F, 8, 8, 0.02F, pose, buffers, FULL_BRIGHT, overlay);
+            pose.popPose();
+        }
     }
 
-    private void renderGunfire(TurretBlockEntity turret, Entity target, float partial, PoseStack pose,
-                               MultiBufferSource buffers, int overlay) {
-        Vec3 pivot = Vec3.atLowerCornerOf(turret.getBlockPos()).add(0.5, 0.95, 0.5);
-        Vec3 d = target.getPosition(partial).add(0, target.getBbHeight() / 2, 0).subtract(pivot);
-        float time = (turret.getLevel().getGameTime() % 1000) + partial;
-
-        pose.pushPose();
-        pose.translate(0.5, 0.95, 0.5);
-        pose.mulPose(Axis.YP.rotationDegrees((float) (Mth.atan2(d.x, d.z) * Mth.RAD_TO_DEG)));
-        pose.mulPose(Axis.XP.rotationDegrees((float) (-Mth.atan2(d.y, d.horizontalDistance()) * Mth.RAD_TO_DEG)));
-
-        // Bullets: a white-hot core inside two see-through glowing shells
-        float start = 16F;
-        float travel = (float) d.length() * 16F - start - 8F;
-        if (travel > 0) {
-            for (int i = 0; i < 4; i++) {
-                float z = start + ((time * 0.4F + i / 4F) % 1F) * travel;
-                cube(TRACER, -0.45F, -0.45F, z, 0.9F, 0.9F, 7, pose, buffers, FULL_BRIGHT, overlay);
-                VertexConsumer glow = buffers.getBuffer(RenderType.lightning());
-                glowBox(glow, pose.last(), 1.1F, z - 1, 9, 255, 190, 40, 150);
-                glowBox(glow, pose.last(), 2.2F, z - 2, 11, 255, 110, 10, 70);
+    private void renderLauncher(PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+        // Sensor head in the middle
+        cube(BODY, -1.7F, -2, -3, 3.4F, 4, 6, pose, buffers, light, overlay);
+        cube(DARK, -1.3F, -1.3F, 3, 2.6F, 2.6F, 0.8F, pose, buffers, light, overlay);
+        cube(LENS, -0.8F, -0.8F, 3.8F, 1.6F, 1.6F, 0.3F, pose, buffers, FULL_BRIGHT, overlay);
+        // Two pods with four tubes each
+        for (int side = -1; side <= 1; side += 2) {
+            float x = side < 0 ? -9.4F : 3;
+            cube(ARMOR, x, -3.2F, -6, 6.4F, 6.4F, 13, pose, buffers, light, overlay);
+            cube(STEEL, x - 0.2F, -3.4F, 6, 6.8F, 6.8F, 1.2F, pose, buffers, light, overlay);
+            cube(DARK, x - 0.2F, -3.4F, -6.6F, 6.8F, 6.8F, 0.8F, pose, buffers, light, overlay);
+            cube(AMMO_BOX, x + 1.2F, 3.2F, -4, 4, 0.5F, 7, pose, buffers, light, overlay);
+            for (int col = 0; col < 2; col++) {
+                for (int row = 0; row < 2; row++) {
+                    float tx = x + 0.5F + col * 2.9F, ty = -2.7F + row * 2.9F;
+                    cube(DARK, tx, ty, 7.2F, 2.5F, 2.5F, 0.3F, pose, buffers, light, overlay);
+                    cube(WARHEAD, tx + 0.6F, ty + 0.6F, 7.5F, 1.3F, 1.3F, 0.9F, pose, buffers, light, overlay);
+                }
             }
         }
-
-        // Muzzle flash: three crossed star shapes that flicker and rotate
-        if ((int) time % 2 == 0) {
-            pose.mulPose(Axis.ZP.rotationDegrees(time * 73F));
-            cube(FLASH, -5, 0, 13, 10, 0.02F, 10, pose, buffers, FULL_BRIGHT, overlay);
-            cube(FLASH, 0, -5, 13, 0.02F, 10, 10, pose, buffers, FULL_BRIGHT, overlay);
-            cube(FLASH, -4, -4, 15.5F, 8, 8, 0.02F, pose, buffers, FULL_BRIGHT, overlay);
-        }
-        pose.popPose();
     }
 
-    /** Brass thrown from the right side of the gun. Each casing loops through a short arc. */
-    private void renderCasings(TurretBlockEntity turret, float partial, PoseStack pose,
-                               MultiBufferSource buffers, int light, int overlay) {
-        if (!turret.isFiring() || turret.getLevel() == null) return;
-        float time = (turret.getLevel().getGameTime() % 1000) + partial;
-        pose.pushPose();
-        pose.translate(0.5, 0.95, 0.5);
-        pose.mulPose(Axis.YP.rotationDegrees(Mth.rotLerp(partial, turret.oldYaw, turret.yaw)));
-        for (int i = 0; i < 30; i++) {
-            float age = (time + i * 0.5F) % 15F; // ticks since this casing left the gun
-            float spread = ((i * 7) % 11 - 5) / 5F;
+    private void renderCasings(TurretBlockEntity turret, float partial, PoseStack pose, MultiBufferSource buffers,
+                               int light, int overlay) {
+        for (TurretBlockEntity.Casing c : turret.casings) {
+            Vec3 at = c.oldPos.lerp(c.pos, partial);
+            float spin = Mth.lerp(partial, c.oldSpin, c.spin);
+            float size = c.age > 70 ? Math.max(0.05F, (80 - c.age) / 10F) : 1F; // shrink away at the end
             pose.pushPose();
-            pose.translate((-4F - age * (1.0F + 0.2F * spread)) / 16F,
-                    (age * 1.6F - age * age * 0.17F) / 16F,
-                    (-1F + age * 0.35F * spread) / 16F);
-            pose.mulPose(Axis.XP.rotationDegrees(age * 47F + i * 31F));
-            pose.mulPose(Axis.ZP.rotationDegrees(age * 29F + i * 53F));
-            cube(BRASS, -0.45F, -0.45F, -1.1F, 0.9F, 0.9F, 2.2F, pose, buffers, light, overlay);
+            pose.translate(at.x, at.y, at.z);
+            pose.mulPose(Axis.YP.rotationDegrees(spin * 0.7F));
+            pose.mulPose(Axis.XP.rotationDegrees(spin));
+            pose.scale(size, size, size);
+            cube(BRASS, -0.4F, -0.4F, -1, 0.8F, 0.8F, 2, pose, buffers, light, overlay);
             pose.popPose();
         }
-        pose.popPose();
+    }
+
+    private void renderTracers(TurretBlockEntity turret, float partial, PoseStack pose, MultiBufferSource buffers,
+                               int overlay) {
+        for (TurretBlockEntity.Tracer t : turret.tracers) {
+            double head = 1.1 + Mth.lerp(partial, t.oldTravelled, t.travelled);
+            if (head >= t.length) continue;
+            Vec3 d = t.direction;
+            pose.pushPose();
+            pose.mulPose(Axis.YP.rotationDegrees((float) (Mth.atan2(d.x, d.z) * Mth.RAD_TO_DEG)));
+            pose.mulPose(Axis.XP.rotationDegrees((float) (-Mth.atan2(d.y, d.horizontalDistance()) * Mth.RAD_TO_DEG)));
+            float z = (float) head * 16F;
+            cube(TRACER, -0.35F, -0.35F, z, 0.7F, 0.7F, 6, pose, buffers, FULL_BRIGHT, overlay);
+            VertexConsumer glow = buffers.getBuffer(RenderType.lightning());
+            glowBox(glow, pose.last(), 0.85F, z - 1, 8, 255, 190, 40, 150);
+            glowBox(glow, pose.last(), 1.7F, z - 2, 10, 255, 110, 10, 60);
+            pose.popPose();
+        }
+    }
+
+    private void renderRockets(TurretBlockEntity turret, float partial, Vec3 pivot, PoseStack pose,
+                               MultiBufferSource buffers, int overlay) {
+        for (TurretBlockEntity.Rocket r : turret.rockets) {
+            Vec3 at = r.oldPos.lerp(r.pos, partial);
+            Vec3 d = r.velocity;
+            int light = LevelRenderer.getLightColor(turret.getLevel(), net.minecraft.core.BlockPos.containing(at));
+            pose.pushPose();
+            pose.translate(at.x - pivot.x, at.y - pivot.y, at.z - pivot.z);
+            pose.mulPose(Axis.YP.rotationDegrees((float) (Mth.atan2(d.x, d.z) * Mth.RAD_TO_DEG)));
+            pose.mulPose(Axis.XP.rotationDegrees((float) (-Mth.atan2(d.y, d.horizontalDistance()) * Mth.RAD_TO_DEG)));
+            cube(ARMOR, -1.2F, -1.2F, -5, 2.4F, 2.4F, 8, pose, buffers, light, overlay);
+            cube(WARHEAD, -1, -1, 3, 2, 2, 2, pose, buffers, light, overlay);
+            cube(WARHEAD, -0.5F, -0.5F, 5, 1, 1, 1.2F, pose, buffers, light, overlay);
+            cube(STEEL, -2.6F, -0.2F, -5, 5.2F, 0.4F, 2.2F, pose, buffers, light, overlay);
+            cube(STEEL, -0.2F, -2.6F, -5, 0.4F, 5.2F, 2.2F, pose, buffers, light, overlay);
+            cube(TRACER, -0.8F, -0.8F, -6, 1.6F, 1.6F, 1, pose, buffers, FULL_BRIGHT, overlay);
+            pose.popPose();
+        }
     }
 
     /** An additive box, so overlapping layers brighten like a glow. */
@@ -174,7 +254,7 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
 
     @Override
     public AABB getRenderBoundingBox(TurretBlockEntity turret) {
-        return new AABB(turret.getBlockPos()).inflate(29.0); // tracers reach as far as the turret's range
+        return new AABB(turret.getBlockPos()).inflate(40.0); // rockets and bullets fly this far
     }
 
     @Override

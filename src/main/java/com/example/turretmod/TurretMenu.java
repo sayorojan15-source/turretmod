@@ -27,11 +27,12 @@ public class TurretMenu extends AbstractContainerMenu {
 
         boolean server = !player.level().isClientSide;
         this.turret = server && player.level().getBlockEntity(pos) instanceof TurretBlockEntity t ? t : null;
-        this.data = turret != null ? turret.data : new SimpleContainerData(4);
+        this.data = turret != null ? turret.data : new SimpleContainerData(5);
         IItemHandler ammo = turret != null ? turret.ammo : new ItemStackHandler(TurretBlockEntity.AMMO_SLOTS) {
             @Override
             public boolean isItemValid(int slot, ItemStack stack) {
-                return stack.is(TurretMod.AMMO.get());
+                return stack.is(TurretBlockEntity.ammoItem(
+                        player.level().getBlockState(pos).is(TurretMod.ROCKET_TURRET.get())));
             }
         };
 
@@ -68,6 +69,7 @@ public class TurretMenu extends AbstractContainerMenu {
     public int rounds() { return data.get(1); }
     public int maxHealth() { return Math.max(1, data.get(3)); }
     public int upgradeLevel(int i) { return slots.get(TurretBlockEntity.AMMO_SLOTS + i).getItem().getCount(); }
+    public boolean rocket() { return data.get(4) == 1; }
     public boolean targets(TargetMode mode) { return (data.get(2) & mode.bit()) != 0; }
 
     @Override
@@ -95,6 +97,7 @@ public class TurretMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        return stillValid(access, player, TurretMod.TURRET.get());
+        return stillValid(access, player, TurretMod.TURRET.get())
+                || stillValid(access, player, TurretMod.ROCKET_TURRET.get());
     }
 }
