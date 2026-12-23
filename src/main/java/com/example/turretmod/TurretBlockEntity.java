@@ -97,6 +97,20 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         }
     }
 
+    /** A rocket explosion being drawn. Client only. */
+    public static class Blast {
+        public static final int LIFETIME = 34;
+        public final Vec3 pos;
+        public final long seed;
+        public int age;
+
+        Blast(Vec3 pos, long seed) {
+            this.pos = pos;
+            this.seed = seed;
+        }
+    }
+
+    public final List<Blast> blasts = new ArrayList<>();
     public final List<Rocket> rockets = new ArrayList<>();
     public final List<Casing> casings = new ArrayList<>();
     public final List<Tracer> tracers = new ArrayList<>();
@@ -419,9 +433,8 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
 
     /** Damages only mobs the turret is allowed to target. No blocks, players or pets are hurt. */
     private void explode(ServerLevel level, Vec3 at) {
-        level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, at.x, at.y, at.z, 1, 0, 0, 0, 0);
-        level.sendParticles(ParticleTypes.LARGE_SMOKE, at.x, at.y, at.z, 20, 0.8, 0.5, 0.8, 0.03);
-        level.playSound(null, at.x, at.y, at.z, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 2.0F, 1.0F);
+        level.playSound(null, at.x, at.y, at.z, TurretMod.ROCKET_EXPLODE.get(), SoundSource.BLOCKS, 3.0F,
+                0.95F + level.random.nextFloat() * 0.1F);
         float damage = damageFor(true, level(1));
         for (Mob mob : level.getEntitiesOfClass(Mob.class, new AABB(at, at).inflate(BLAST_RADIUS))) {
             TargetMode group = TargetMode.of(mob);
@@ -555,10 +568,10 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         clientTicks++;
         RandomSource random = level.random;
 
-        // Bullets: one visible round every third tick, so each one reads as a separate shot.
+        // Bullets: one visible round for every shot fired (10 a second).
         if (firing && target != null) {
             Vec3 path = target.getBoundingBox().getCenter().subtract(pivot());
-            if (clientTicks % 3 == 0) tracers.add(new Tracer(path.normalize(), path.length()));
+            if (clientTicks % 2 == 0) tracers.add(new Tracer(path.normalize(), path.length()));
 
             // Casings leave the ejection port on the gun's right side.
             double rad = yaw * Mth.DEG_TO_RAD;
@@ -607,12 +620,17 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
             }
         }
 
+        for (Iterator<Blast> it = blasts.iterator(); it.hasNext(); ) {
+            if (++it.next().age >= Blast.LIFETIME) it.remove();
+        }
+
         // Rockets
         if (seenShots >= 0 && shots != seenShots && target != null) rockets.add(newRocket(target));
         seenShots = shots;
         for (Iterator<Rocket> it = rockets.iterator(); it.hasNext(); ) {
             Rocket r = it.next();
             if (fly(level, r)) {
+                blasts.add(new Blast(r.pos, random.nextLong()));
                 it.remove();
                 continue;
             }

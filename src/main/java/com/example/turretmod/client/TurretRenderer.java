@@ -11,6 +11,8 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -28,6 +30,8 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
     private static final ResourceLocation BRASS = texture("brass");
     private static final ResourceLocation MUZZLE_FLASH = texture("muzzle_flash");
     private static final ResourceLocation TRACER = texture("tracer");
+    private static final ResourceLocation FIREBALL = texture("fireball");
+    private static final ResourceLocation BLAST_SMOKE = texture("blast_smoke");
     private static final int FULL_BRIGHT = 0xF000F0;
 
     private static ResourceLocation texture(String name) {
@@ -49,6 +53,7 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
         renderCasings(turret, partial, pose, buffers, light, overlay);
         renderRockets(turret, partial, pivot, pose, buffers, overlay);
         renderTracers(turret, partial, pose, buffers, overlay);
+        renderBlasts(turret, partial, pivot, pose, buffers, overlay);
 
         // Turntable and mount: turns left and right only
         pose.mulPose(Axis.YP.rotationDegrees(yaw));
@@ -203,6 +208,94 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
             cube(TRACER, -0.8F, -0.8F, -6, 1.6F, 1.6F, 1, pose, buffers, FULL_BRIGHT, overlay);
             pose.popPose();
         }
+    }
+
+    /** Custom explosion: flash, fireball, shockwave ring, sparks and rising smoke. */
+    private void renderBlasts(TurretBlockEntity turret, float partial, Vec3 pivot, PoseStack pose,
+                              MultiBufferSource buffers, int overlay) {
+        for (TurretBlockEntity.Blast blast : turret.blasts) {
+            float age = blast.age + partial;
+            float life = Math.min(1F, age / TurretBlockEntity.Blast.LIFETIME);
+            RandomSource random = RandomSource.create(blast.seed); // same pieces every frame
+            pose.pushPose();
+            pose.translate(blast.pos.x - pivot.x, blast.pos.y - pivot.y, blast.pos.z - pivot.z);
+
+            // Dark smoke that swells, rises and fades
+            for (int i = 0; i < 12; i++) {
+                Vec3 d = randomDirection(random);
+                float grow = 1 - (1 - life) * (1 - life);
+                float alpha = Mth.clamp((age - 3) / 5F, 0, 1) * (1 - life);
+                puff(BLAST_SMOKE, d.x * 1.9 * grow, d.y * 0.9 * grow + life * 1.8, d.z * 1.9 * grow,
+                        0.5F + grow * 0.8F, (int) (alpha * 230), pose, buffers, 0xA000A0, overlay);
+            }
+            // Fireball, with a big white-hot flash in the first moments
+            float fire = Math.min(1F, age / 14F);
+            if (fire < 1F) {
+                float grow = 1 - (1 - fire) * (1 - fire) * (1 - fire);
+                int alpha = (int) (255 * (1 - fire * fire));
+                for (int i = 0; i < 9; i++) {
+                    Vec3 d = randomDirection(random);
+                    puff(FIREBALL, d.x * 1.5 * grow, d.y * 1.2 * grow, d.z * 1.5 * grow,
+                            0.4F + grow * 0.9F, alpha, pose, buffers, FULL_BRIGHT, overlay);
+                }
+            }
+            if (age < 4F) {
+                puff(FIREBALL, 0, 0, 0, 2.8F - age * 0.3F, 255, pose, buffers, FULL_BRIGHT, overlay);
+            }
+
+            VertexConsumer glow = buffers.getBuffer(RenderType.lightning());
+            // Shockwave ring
+            if (age < 9F) {
+                float outer = 0.4F + age * 0.5F, inner = outer * 0.82F;
+                int alpha = (int) (170 * (1 - age / 9F));
+                PoseStack.Pose p = pose.last();
+                for (int i = 0; i < 32; i++) {
+                    float a = i * (float) (Math.PI * 2) / 32, b = (i + 1) * (float) (Math.PI * 2) / 32;
+                    float[][] c = {{Mth.cos(a) * inner, Mth.sin(a) * inner}, {Mth.cos(a) * outer, Mth.sin(a) * outer},
+                            {Mth.cos(b) * outer, Mth.sin(b) * outer}, {Mth.cos(b) * inner, Mth.sin(b) * inner}};
+                    // Drawn in both windings so it shows from above and below.
+                    for (int k : new int[]{0, 1, 2, 3, 3, 2, 1, 0}) {
+                        glow.addVertex(p, c[k][0], 0, c[k][1]).setColor(255, 190, 90, alpha);
+                    }
+                }
+            }
+            // Burning shrapnel
+            if (age < 16F) {
+                for (int i = 0; i < 26; i++) {
+                    Vec3 d = randomDirection(random);
+                    double speed = 0.2 + random.nextDouble() * 0.25;
+                    double travel = speed * age;
+                    pose.pushPose();
+                    pose.translate(d.x * travel, d.y * travel - 0.008 * age * age, d.z * travel);
+                    pose.mulPose(Axis.YP.rotationDegrees((float) (Mth.atan2(d.x, d.z) * Mth.RAD_TO_DEG)));
+                    pose.mulPose(Axis.XP.rotationDegrees((float) (-Mth.atan2(d.y, d.horizontalDistance()) * Mth.RAD_TO_DEG)));
+                    glowBox(glow, pose.last(), 0.45F, -3, 6, 255, 160, 40, (int) (255 * (1 - age / 16F)));
+                    pose.popPose();
+                }
+            }
+            pose.popPose();
+        }
+    }
+
+    private static Vec3 randomDirection(RandomSource random) {
+        return new Vec3(random.nextDouble() - 0.5, random.nextDouble() - 0.3, random.nextDouble() - 0.5).normalize();
+    }
+
+    /** A soft sprite that always faces the camera. */
+    private void puff(ResourceLocation texture, double x, double y, double z, float radius, int alpha,
+                      PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+        if (alpha <= 2) return;
+        pose.pushPose();
+        pose.translate(x, y, z);
+        pose.mulPose(Minecraft.getInstance().gameRenderer.getMainCamera().rotation());
+        VertexConsumer out = buffers.getBuffer(RenderType.entityTranslucentEmissive(texture));
+        PoseStack.Pose p = pose.last();
+        float[][] corners = {{-1, -1, 0, 1}, {1, -1, 1, 1}, {1, 1, 1, 0}, {-1, 1, 0, 0}};
+        for (float[] c : corners) {
+            out.addVertex(p, c[0] * radius, c[1] * radius, 0).setColor(255, 255, 255, alpha).setUv(c[2], c[3])
+                    .setOverlay(overlay).setLight(light).setNormal(p, 0, 1, 0);
+        }
+        pose.popPose();
     }
 
     /** An additive box, so overlapping layers brighten like a glow. */

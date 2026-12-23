@@ -32,5 +32,6 @@
  "item.turretmod.rocket": "Turret Rocket",
  "gui.turretmod.rocket_title": "SENTRY RPG-7",
  "subtitles.turretmod.rocket_launch": "Rocket launches",
- "subtitles.turretmod.rocket_lock": "Target lock"
+ "subtitles.turretmod.rocket_lock": "Target lock",
+ "subtitles.turretmod.rocket_explode": "Rocket explodes"
 }

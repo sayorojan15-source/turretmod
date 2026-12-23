@@ -66,6 +66,7 @@ public class TurretMod {
     public static final DeferredHolder<SoundEvent, SoundEvent> UI_UPGRADE = sound("ui_upgrade");
     public static final DeferredHolder<SoundEvent, SoundEvent> ROCKET_LAUNCH = sound("rocket_launch");
     public static final DeferredHolder<SoundEvent, SoundEvent> ROCKET_LOCK = sound("rocket_lock");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ROCKET_EXPLODE = sound("rocket_explode");
 
     private static DeferredHolder<SoundEvent, SoundEvent> sound(String name) {
         return SOUNDS.register(name, () -> SoundEvent.createVariableRangeEvent(
