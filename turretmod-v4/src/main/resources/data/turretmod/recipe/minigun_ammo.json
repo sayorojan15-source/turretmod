@@ -1,0 +1,3 @@
+{"type":"minecraft:crafting_shaped","category":"misc","pattern":["C","G","N"],
+ "key":{"C":{"item":"minecraft:copper_ingot"},"G":{"item":"minecraft:gunpowder"},"N":{"item":"minecraft:iron_nugget"}},
+ "result":{"id":"turretmod:minigun_ammo","count":4}}

@@ -1,0 +1,20 @@
+{
+ "block.turretmod.minigun_turret": "Minigun Turret",
+ "item.turretmod.minigun_ammo": "Minigun Ammo Belt",
+ "gui.turretmod.title": "SENTRY M-134",
+ "gui.turretmod.targets": "TARGET DESIGNATION",
+ "gui.turretmod.hostile": "HOSTILE",
+ "gui.turretmod.neutral": "NEUTRAL",
+ "gui.turretmod.peaceful": "PASSIVE",
+ "gui.turretmod.ammo": "AMMO FEED",
+ "gui.turretmod.rounds": "ROUNDS %s",
+ "gui.turretmod.hull": "HULL %s/%s",
+ "gui.turretmod.armed": "ARMED",
+ "gui.turretmod.standby": "STANDBY",
+ "gui.turretmod.empty": "NO AMMO",
+ "message.turretmod.repaired": "Turret repaired: %s/%s",
+ "message.turretmod.destroyed": "A minigun turret was destroyed!",
+ "subtitles.turretmod.spin_up": "Minigun spins up",
+ "subtitles.turretmod.spin_down": "Minigun spins down",
+ "subtitles.turretmod.fire": "Minigun fires"
+}
