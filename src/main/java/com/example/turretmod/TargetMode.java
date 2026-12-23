@@ -30,22 +30,19 @@ public enum TargetMode {
         return TagKey.create(Registries.ENTITY_TYPE, ResourceLocation.fromNamespaceAndPath(TurretMod.MODID, name));
     }
 
-    public TargetMode next() {
-        return values()[(ordinal() + 1) % values().length];
+    public int bit() {
+        return 1 << ordinal();
     }
 
-    public boolean matches(Mob mob) {
+    /** Which group a mob belongs to, or null if it must never be shot. */
+    public static TargetMode of(Mob mob) {
         // Protect villagers, pets, name-tagged mobs and player-built golems.
-        if (mob.getType().is(NEVER_TARGET) || mob.hasCustomName()) return false;
-        if (mob instanceof TamableAnimal pet && pet.isTame()) return false;
-        if (mob instanceof AbstractHorse horse && horse.isTamed()) return false;
-        if (mob instanceof IronGolem golem && golem.isPlayerCreated()) return false;
+        if (mob.getType().is(NEVER_TARGET) || mob.hasCustomName()) return null;
+        if (mob instanceof TamableAnimal pet && pet.isTame()) return null;
+        if (mob instanceof AbstractHorse horse && horse.isTamed()) return null;
+        if (mob instanceof IronGolem golem && golem.isPlayerCreated()) return null;
 
-        boolean neutral = mob instanceof NeutralMob || mob.getType().is(EXTRA_NEUTRAL);
-        return switch (this) {
-            case NEUTRAL -> neutral;
-            case HOSTILE -> !neutral && mob instanceof Enemy;
-            case PEACEFUL -> !neutral && !(mob instanceof Enemy);
-        };
+        if (mob instanceof NeutralMob || mob.getType().is(EXTRA_NEUTRAL)) return NEUTRAL;
+        return mob instanceof Enemy ? HOSTILE : PEACEFUL;
     }
 }

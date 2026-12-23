@@ -1,12 +1,19 @@
 package com.example.turretmod;
 
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -21,27 +28,53 @@ public class TurretMod {
     public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MODID);
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
             DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, MODID);
+    public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, MODID);
+    public static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(Registries.SOUND_EVENT, MODID);
 
+    // High blast resistance so creepers don't instantly delete the turret block.
     public static final DeferredBlock<TurretBlock> TURRET = BLOCKS.registerBlock("minigun_turret", TurretBlock::new,
-            BlockBehaviour.Properties.of().strength(3.5F).requiresCorrectToolForDrops()
+            BlockBehaviour.Properties.of().strength(3.5F, 1200F).requiresCorrectToolForDrops()
                     .sound(SoundType.METAL).noOcclusion());
 
     public static final DeferredItem<?> TURRET_ITEM = ITEMS.registerSimpleBlockItem(TURRET);
+    public static final DeferredItem<Item> AMMO = ITEMS.registerSimpleItem("minigun_ammo");
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TurretBlockEntity>> TURRET_BE =
             BLOCK_ENTITIES.register("minigun_turret",
                     () -> BlockEntityType.Builder.of(TurretBlockEntity::new, TURRET.get()).build(null));
 
+    public static final DeferredHolder<MenuType<?>, MenuType<TurretMenu>> TURRET_MENU =
+            MENUS.register("minigun_turret",
+                    () -> IMenuTypeExtension.create((id, inv, buf) -> new TurretMenu(id, inv, buf.readBlockPos())));
+
+    public static final DeferredHolder<SoundEvent, SoundEvent> SPIN_UP = sound("spin_up");
+    public static final DeferredHolder<SoundEvent, SoundEvent> SPIN_DOWN = sound("spin_down");
+    public static final DeferredHolder<SoundEvent, SoundEvent> FIRE = sound("fire");
+
+    private static DeferredHolder<SoundEvent, SoundEvent> sound(String name) {
+        return SOUNDS.register(name, () -> SoundEvent.createVariableRangeEvent(
+                ResourceLocation.fromNamespaceAndPath(MODID, name)));
+    }
+
     public TurretMod(IEventBus modBus) {
         BLOCKS.register(modBus);
         ITEMS.register(modBus);
         BLOCK_ENTITIES.register(modBus);
+        MENUS.register(modBus);
+        SOUNDS.register(modBus);
         modBus.addListener(this::addToTab);
+        modBus.addListener(this::capabilities);
     }
 
     private void addToTab(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) {
             event.accept(TURRET_ITEM.get());
+            event.accept(AMMO.get());
         }
+    }
+
+    // Lets hoppers feed ammo into the turret.
+    private void capabilities(RegisterCapabilitiesEvent event) {
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, TURRET_BE.get(), (turret, side) -> turret.ammo);
     }
 }

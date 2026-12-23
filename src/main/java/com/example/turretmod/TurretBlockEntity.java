@@ -4,15 +4,26 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.world.Containers;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -21,19 +32,68 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.neoforged.neoforge.items.ItemStackHandler;
 
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
 
-public class TurretBlockEntity extends BlockEntity {
+public class TurretBlockEntity extends BlockEntity implements MenuProvider {
     // Tuning values
+    public static final int MAX_HEALTH = 100;
+    public static final int AMMO_SLOTS = 4;
+    private static final int ROUNDS_PER_BELT = 25;
     private static final double RANGE = 16.0;
-    private static final float DAMAGE = 1.5F;   // per bullet (half a heart = 1.0)
-    private static final int FIRE_INTERVAL = 2; // ticks between shots (10 per second)
-    private static final int SPIN_UP = 15;      // ticks before the first shot
+    private static final double AGGRO_RANGE = 10.0;
+    private static final float DAMAGE = 1.5F;
+    private static final double KNOCKBACK = 0.12;
+    private static final int FIRE_INTERVAL = 2;
+    private static final int SPIN_UP_TICKS = 24; // matches the spin-up sound
+    private static final int SPIN_HOLD = 30;     // barrels keep spinning this long without a target
 
-    private TargetMode mode = TargetMode.HOSTILE;
+    public final ItemStackHandler ammo = new ItemStackHandler(AMMO_SLOTS) {
+        @Override
+        public boolean isItemValid(int slot, ItemStack stack) {
+            return stack.is(TurretMod.AMMO.get());
+        }
+
+        @Override
+        protected void onContentsChanged(int slot) {
+            setChanged();
+        }
+    };
+
+    // Values shown in the menu
+    public final ContainerData data = new ContainerData() {
+        @Override
+        public int get(int index) {
+            return switch (index) {
+                case 0 -> health;
+                case 1 -> totalRounds();
+                case 2 -> modes;
+                default -> 0;
+            };
+        }
+
+        @Override
+        public void set(int index, int value) {
+        }
+
+        @Override
+        public int getCount() {
+            return 3;
+        }
+    };
+
+    private int modes = TargetMode.HOSTILE.bit();
+    private int health = MAX_HEALTH;
+    private int rounds; // left in the current belt
     private int targetId = -1;
+    private boolean spinning;
     private int spinTicks;
+    private int idleTicks;
+    private final Set<UUID> provoked = new HashSet<>();
 
     // Client-side animation
     public float yaw, oldYaw, pitch, oldPitch, spin, oldSpin;
@@ -43,12 +103,64 @@ public class TurretBlockEntity extends BlockEntity {
         super(TurretMod.TURRET_BE.get(), pos, state);
     }
 
-    public TargetMode cycleMode() {
-        mode = mode.next();
-        targetId = -1;
-        spinTicks = 0;
-        sync();
-        return mode;
+    @Override
+    public Component getDisplayName() {
+        return Component.translatable("gui.turretmod.title");
+    }
+
+    @Override
+    public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) {
+        return new TurretMenu(id, inventory, worldPosition);
+    }
+
+    public void toggleMode(TargetMode mode) {
+        modes ^= mode.bit();
+        setChanged();
+    }
+
+    public int getHealth() {
+        return health;
+    }
+
+    public boolean isDamaged() {
+        return health < MAX_HEALTH;
+    }
+
+    public void repair(int amount) {
+        health = Math.min(MAX_HEALTH, health + amount);
+        setChanged();
+    }
+
+    public void dropAmmo() {
+        if (level == null) return;
+        for (int i = 0; i < ammo.getSlots(); i++) {
+            Containers.dropItemStack(level, worldPosition.getX(), worldPosition.getY(), worldPosition.getZ(),
+                    ammo.getStackInSlot(i));
+            ammo.setStackInSlot(i, ItemStack.EMPTY);
+        }
+    }
+
+    private int totalRounds() {
+        int total = rounds;
+        for (int i = 0; i < ammo.getSlots(); i++) {
+            total += ammo.getStackInSlot(i).getCount() * ROUNDS_PER_BELT;
+        }
+        return total;
+    }
+
+    private boolean useRound() {
+        if (rounds <= 0) {
+            for (int i = 0; i < ammo.getSlots(); i++) {
+                if (!ammo.extractItem(i, 1, false).isEmpty()) {
+                    rounds = ROUNDS_PER_BELT;
+                    break;
+                }
+            }
+        }
+        if (rounds <= 0) return false;
+        rounds--;
+        setChanged();
+        return true;
     }
 
     private Vec3 pivot() {
@@ -59,41 +171,58 @@ public class TurretBlockEntity extends BlockEntity {
         if (level.isClientSide) {
             turret.animate(level);
         } else {
-            turret.serverTick((ServerLevel) level);
+            ServerLevel server = (ServerLevel) level;
+            turret.shooting(server);
+            turret.takeAttacks(server);
         }
     }
 
-    private void serverTick(ServerLevel level) {
+    private void shooting(ServerLevel level) {
         // A redstone signal switches the turret off.
-        if (level.hasNeighborSignal(worldPosition)) {
-            setTarget(-1);
-            return;
+        boolean active = !level.hasNeighborSignal(worldPosition) && totalRounds() > 0;
+
+        Mob target = null;
+        if (active) {
+            target = level.getEntity(targetId) instanceof Mob mob && isValid(level, mob) ? mob : null;
+            if (target == null && level.getGameTime() % 2 == 0) {
+                target = level.getEntitiesOfClass(Mob.class, new AABB(worldPosition).inflate(RANGE),
+                                mob -> isValid(level, mob))
+                        .stream()
+                        .min(Comparator.comparingDouble(mob -> mob.distanceToSqr(pivot())))
+                        .orElse(null);
+            }
         }
 
-        Mob target = level.getEntity(targetId) instanceof Mob mob && isValid(level, mob) ? mob : null;
-        if (target == null && level.getGameTime() % 5 == 0) {
-            target = level.getEntitiesOfClass(Mob.class, new AABB(worldPosition).inflate(RANGE),
-                            mob -> isValid(level, mob))
-                    .stream()
-                    .min(Comparator.comparingDouble(mob -> mob.distanceToSqr(pivot())))
-                    .orElse(null);
+        boolean wasSpinning = spinning;
+        if (target != null) {
+            if (!spinning) {
+                spinning = true;
+                spinTicks = 0;
+                play(level, TurretMod.SPIN_UP.get(), 1.0F);
+            }
+            idleTicks = 0;
+            spinTicks++;
+            if (spinTicks >= SPIN_UP_TICKS && spinTicks % FIRE_INTERVAL == 0 && useRound()) {
+                shoot(level, target);
+            }
+        } else if (spinning && ++idleTicks >= SPIN_HOLD) {
+            spinning = false;
+            play(level, TurretMod.SPIN_DOWN.get(), 1.0F);
         }
 
-        setTarget(target == null ? -1 : target.getId());
-        if (target == null) return;
-
-        spinTicks++;
-        if (spinTicks >= SPIN_UP && spinTicks % FIRE_INTERVAL == 0) {
-            shoot(level, target);
+        int id = target == null ? -1 : target.getId();
+        if (id != targetId || spinning != wasSpinning) {
+            targetId = id;
+            sync();
         }
     }
 
     private boolean isValid(Level level, Mob mob) {
         Vec3 start = pivot();
         Vec3 end = mob.getBoundingBox().getCenter();
-        if (!mob.isAlive() || mob.isInvulnerable() || !mode.matches(mob)) return false;
+        TargetMode group = TargetMode.of(mob);
+        if (!mob.isAlive() || mob.isInvulnerable() || group == null || (modes & group.bit()) == 0) return false;
         if (start.distanceToSqr(end) > RANGE * RANGE) return false;
-        // Start just outside the turret so it doesn't block its own view.
         Vec3 from = start.add(end.subtract(start).normalize().scale(0.8));
         return level.clip(new ClipContext(from, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE,
                 CollisionContext.empty())).getType() == HitResult.Type.MISS;
@@ -103,26 +232,75 @@ public class TurretBlockEntity extends BlockEntity {
         Vec3 start = pivot();
         Vec3 path = target.getBoundingBox().getCenter().subtract(start);
         Vec3 dir = path.normalize();
-        Vec3 muzzle = start.add(dir.scale(0.9));
+        Vec3 muzzle = start.add(dir.scale(0.95));
 
+        level.sendParticles(ParticleTypes.SMALL_FLAME, muzzle.x, muzzle.y, muzzle.z, 2, 0.03, 0.03, 0.03, 0.01);
         level.sendParticles(ParticleTypes.SMOKE, muzzle.x, muzzle.y, muzzle.z, 1, 0, 0, 0, 0.01);
         for (double d = 1.5; d < path.length(); d += 1.0) {
             Vec3 p = start.add(dir.scale(d));
             level.sendParticles(ParticleTypes.CRIT, p.x, p.y, p.z, 1, 0, 0, 0, 0);
         }
-        level.playSound(null, worldPosition, SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.BLOCKS, 0.6F,
-                1.6F + level.random.nextFloat() * 0.2F);
+        play(level, TurretMod.FIRE.get(), 0.95F + level.random.nextFloat() * 0.1F);
 
-        // Skip the usual post-hit immunity so every bullet counts.
+        provoked.add(target.getUUID());
         target.invulnerableTime = 0;
-        target.hurt(level.damageSources().generic(), DAMAGE);
+        if (target.hurt(level.damageSources().generic(), DAMAGE)) {
+            // knockback() pushes away from the given direction, so pass it reversed.
+            target.knockback(KNOCKBACK, -dir.x, -dir.z);
+            target.hurtMarked = true;
+        }
     }
 
-    private void setTarget(int id) {
-        if (id == targetId) return;
-        if (id == -1) spinTicks = 0;
-        targetId = id;
-        sync();
+    /** Hostile mobs, and anything that has been shot, walk up and hit the turret. */
+    private void takeAttacks(ServerLevel level) {
+        if (level.getGameTime() % 10 != 0) return;
+        boolean hitTick = level.getGameTime() % 20 == 0;
+        Vec3 center = Vec3.atCenterOf(worldPosition);
+
+        for (Mob mob : level.getEntitiesOfClass(Mob.class, new AABB(worldPosition).inflate(AGGRO_RANGE))) {
+            TargetMode group = TargetMode.of(mob);
+            boolean angry = group == TargetMode.HOSTILE
+                    || (group == TargetMode.NEUTRAL && provoked.contains(mob.getUUID()));
+            // Players and other living targets take priority.
+            if (!angry || !mob.isAlive() || mob.getTarget() != null) continue;
+
+            double reach = 1.4 + mob.getBbWidth() / 2;
+            if (mob.position().distanceToSqr(center.x, mob.getY(), center.z) <= reach * reach
+                    && Math.abs(mob.getY() - worldPosition.getY()) < 2) {
+                if (hitTick) {
+                    mob.getLookControl().setLookAt(center.x, center.y, center.z);
+                    mob.swing(InteractionHand.MAIN_HAND);
+                    double power = mob.getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE)
+                            ? mob.getAttributeValue(Attributes.ATTACK_DAMAGE) : 2.0;
+                    damage(level, Math.max(1, Mth.ceil(power)));
+                    if (health <= 0) return;
+                }
+            } else {
+                mob.getNavigation().moveTo(center.x, worldPosition.getY(), center.z, 1.0);
+            }
+        }
+    }
+
+    private void damage(ServerLevel level, int amount) {
+        health -= amount;
+        setChanged();
+        play(level, SoundEvents.IRON_GOLEM_HURT, 1.2F);
+        Vec3 c = Vec3.atCenterOf(worldPosition);
+        level.sendParticles(ParticleTypes.LARGE_SMOKE, c.x, c.y + 0.4, c.z, 5, 0.2, 0.2, 0.2, 0.01);
+
+        if (health <= 0) {
+            for (Player player : level.players()) {
+                if (player.blockPosition().closerThan(worldPosition, 48)) {
+                    player.displayClientMessage(Component.translatable("message.turretmod.destroyed"), false);
+                }
+            }
+            play(level, SoundEvents.ANVIL_DESTROY, 0.8F);
+            level.destroyBlock(worldPosition, false); // ammo drops, the turret is lost
+        }
+    }
+
+    private void play(ServerLevel level, SoundEvent sound, float pitchValue) {
+        level.playSound(null, worldPosition, sound, SoundSource.BLOCKS, 1.0F, pitchValue);
     }
 
     private void animate(Level level) {
@@ -137,11 +315,10 @@ public class TurretBlockEntity extends BlockEntity {
             float wantPitch = (float) (Mth.atan2(d.y, d.horizontalDistance()) * Mth.RAD_TO_DEG);
             yaw += Mth.wrapDegrees(wantYaw - yaw) * 0.4F;
             pitch += (wantPitch - pitch) * 0.4F;
-            spinSpeed = Math.min(45F, spinSpeed + 3F);
         } else {
             pitch *= 0.9F;
-            spinSpeed = Math.max(0F, spinSpeed - 1.5F);
         }
+        spinSpeed = spinning ? Math.min(48F, spinSpeed + 2F) : Math.max(0F, spinSpeed - 1.8F);
         spin += spinSpeed;
     }
 
@@ -155,22 +332,28 @@ public class TurretBlockEntity extends BlockEntity {
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
-        tag.putString("Mode", mode.name());
+        tag.putInt("Modes", modes);
+        tag.putInt("Health", health);
+        tag.putInt("Rounds", rounds);
+        tag.put("Ammo", ammo.serializeNBT(registries));
     }
 
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
-        for (TargetMode m : TargetMode.values()) {
-            if (m.name().equals(tag.getString("Mode"))) mode = m;
-        }
+        if (tag.contains("Modes")) modes = tag.getInt("Modes");
+        if (tag.contains("Health")) health = tag.getInt("Health");
+        rounds = tag.getInt("Rounds");
+        if (tag.contains("Ammo")) ammo.deserializeNBT(registries, tag.getCompound("Ammo"));
         targetId = tag.contains("Target") ? tag.getInt("Target") : -1;
+        spinning = tag.getBoolean("Spinning");
     }
 
     @Override
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-        CompoundTag tag = saveWithoutMetadata(registries);
+        CompoundTag tag = new CompoundTag();
         tag.putInt("Target", targetId);
+        tag.putBoolean("Spinning", spinning);
         return tag;
     }
 
