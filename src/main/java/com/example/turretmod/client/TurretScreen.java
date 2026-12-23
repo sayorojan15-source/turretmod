@@ -7,7 +7,9 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
-import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundEvent;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import com.example.turretmod.TurretMod;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 
@@ -20,7 +22,7 @@ public class TurretScreen extends AbstractContainerScreen<TurretMenu> {
     public TurretScreen(TurretMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
         imageWidth = 176;
-        imageHeight = 204;
+        imageHeight = 222;
     }
 
     private int buttonX(int i) {
@@ -40,13 +42,13 @@ public class TurretScreen extends AbstractContainerScreen<TurretMenu> {
         g.fill(x, y, x + imageWidth, y + imageHeight, 0xFF2B3320);
         g.renderOutline(x, y, imageWidth, imageHeight, 0xFF11150C);
         g.renderOutline(x + 2, y + 2, imageWidth - 4, imageHeight - 4, DIM);
-        g.fill(x + 6, y + 16, x + imageWidth - 6, y + 108, 0xFF0C1409);
-        for (int line = y + 17; line < y + 108; line += 3) {
+        g.fill(x + 6, y + 16, x + imageWidth - 6, y + 118, 0xFF0C1409);
+        for (int line = y + 17; line < y + 118; line += 3) {
             g.fill(x + 6, line, x + imageWidth - 6, line + 1, 0x18000000 | 0x66FF66);
         }
         // Hazard stripe and rivets
         for (int i = 0; i < 20; i++) {
-            g.fill(x + 8 + i * 8, y + 110, x + 12 + i * 8, y + 112, 0xFFD6B228);
+            g.fill(x + 8 + i * 8, y + 128, x + 12 + i * 8, y + 131, 0xFFD6B228);
         }
         for (int[] r : new int[][]{{5, 5}, {imageWidth - 8, 5}, {5, imageHeight - 8}, {imageWidth - 8, imageHeight - 8}}) {
             g.fill(x + r[0], y + r[1], x + r[0] + 3, y + r[1] + 3, 0xFF9AA58A);
@@ -65,12 +67,12 @@ public class TurretScreen extends AbstractContainerScreen<TurretMenu> {
                     bx + BTN_W / 2, by + 11, on ? GREEN : DIM);
         }
 
-        // Hull bar
-        int hp = menu.health();
-        int barW = 156;
-        g.fill(x + 10, y + 56, x + 10 + barW, y + 62, 0xFF1A1F14);
-        int color = hp > 50 ? GREEN : hp > 25 ? AMBER : RED;
-        g.fill(x + 10, y + 56, x + 10 + barW * Math.max(0, hp) / TurretBlockEntity.MAX_HEALTH, y + 62, color);
+        // Armor bar, split into segments
+        int hp = menu.health(), max = menu.maxHealth();
+        int color = hp * 2 > max ? GREEN : hp * 4 > max ? AMBER : RED;
+        for (int i = 0; i < 26; i++) {
+            g.fill(x + 10 + i * 6, y + 56, x + 15 + i * 6, y + 62, i * max < hp * 26 ? color : 0xFF1A1F14);
+        }
 
         // Every slot gets a frame
         for (Slot slot : menu.slots) {
@@ -91,12 +93,55 @@ public class TurretScreen extends AbstractContainerScreen<TurretMenu> {
                 menu.rounds() <= 0 ? RED : armed ? GREEN : DIM, false);
 
         g.drawString(font, Component.translatable("gui.turretmod.targets"), 10, 20, GREEN, false);
-        g.drawString(font, Component.translatable("gui.turretmod.hull", menu.health(),
-                TurretBlockEntity.MAX_HEALTH), 10, 65, GREEN, false);
+        g.drawString(font, Component.translatable("gui.turretmod.hull", menu.health(), menu.maxHealth()),
+                10, 65, GREEN, false);
         Component rounds = Component.translatable("gui.turretmod.rounds", menu.rounds());
         g.drawString(font, rounds, imageWidth - 10 - font.width(rounds), 65, AMBER, false);
-        g.drawCenteredString(font, Component.translatable("gui.turretmod.ammo"), imageWidth / 2, 96, DIM);
+        g.drawString(font, Component.translatable("gui.turretmod.ammo"), 9, 76, DIM, false);
+        g.drawString(font, Component.translatable("gui.turretmod.mods"), TurretMenu.UPGRADE_X, 76, DIM, false);
+        int range = TurretBlockEntity.BASE_RANGE + menu.upgradeLevel(0) * TurretBlockEntity.RANGE_PER_LEVEL;
+        float damage = TurretBlockEntity.BASE_DAMAGE + menu.upgradeLevel(1) * TurretBlockEntity.DAMAGE_PER_LEVEL;
+        g.drawCenteredString(font, Component.translatable("gui.turretmod.stats", range, damage),
+                imageWidth / 2, 107, GREEN);
     }
+
+    // Interface sounds
+    private boolean opened;
+    private int lastAmmo = -1, lastUpgrades = -1;
+
+    private void click(DeferredHolder<SoundEvent, SoundEvent> sound) {
+        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(sound.get(), 1.0F, 0.8F));
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        if (!opened) click(TurretMod.UI_OPEN);
+        opened = true;
+    }
+
+    @Override
+    public void onClose() {
+        click(TurretMod.UI_CLOSE);
+        super.onClose();
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        int ammo = 0, upgrades = 0;
+        for (int i = 0; i < TurretBlockEntity.AMMO_SLOTS; i++) ammo += menu.slots.get(i).getItem().getCount();
+        for (int i = 0; i < TurretBlockEntity.UPGRADE_SLOTS; i++) upgrades += menu.upgradeLevel(i);
+        // Skip the first ticks, while the contents are still arriving from the server.
+        if (++age > 5) {
+            if (ammo > lastAmmo) click(TurretMod.UI_LOAD);
+            if (upgrades > lastUpgrades) click(TurretMod.UI_UPGRADE);
+        }
+        lastAmmo = ammo;
+        lastUpgrades = upgrades;
+    }
+
+    private int age;
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
@@ -104,8 +149,8 @@ public class TurretScreen extends AbstractContainerScreen<TurretMenu> {
             for (int i = 0; i < TargetMode.values().length; i++) {
                 int bx = buttonX(i), by = topPos + BTN_Y;
                 if (mouseX >= bx && mouseX < bx + BTN_W && mouseY >= by && mouseY < by + BTN_H) {
+                    click(menu.targets(TargetMode.values()[i]) ? TurretMod.UI_SAFE : TurretMod.UI_ARM);
                     minecraft.gameMode.handleInventoryButtonClick(menu.containerId, i);
-                    minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
                     return true;
                 }
             }

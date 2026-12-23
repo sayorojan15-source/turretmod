@@ -38,6 +38,9 @@ public class TurretMod {
 
     public static final DeferredItem<?> TURRET_ITEM = ITEMS.registerSimpleBlockItem(TURRET);
     public static final DeferredItem<Item> AMMO = ITEMS.registerSimpleItem("minigun_ammo");
+    public static final DeferredItem<Item> RANGE_UPGRADE = ITEMS.registerSimpleItem("range_upgrade");
+    public static final DeferredItem<Item> DAMAGE_UPGRADE = ITEMS.registerSimpleItem("damage_upgrade");
+    public static final DeferredItem<Item> ARMOR_UPGRADE = ITEMS.registerSimpleItem("armor_upgrade");
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TurretBlockEntity>> TURRET_BE =
             BLOCK_ENTITIES.register("minigun_turret",
@@ -49,7 +52,13 @@ public class TurretMod {
 
     public static final DeferredHolder<SoundEvent, SoundEvent> SPIN_UP = sound("spin_up");
     public static final DeferredHolder<SoundEvent, SoundEvent> SPIN_DOWN = sound("spin_down");
-    public static final DeferredHolder<SoundEvent, SoundEvent> FIRE = sound("fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> FIRE_LOOP = sound("fire_loop");
+    public static final DeferredHolder<SoundEvent, SoundEvent> UI_OPEN = sound("ui_open");
+    public static final DeferredHolder<SoundEvent, SoundEvent> UI_CLOSE = sound("ui_close");
+    public static final DeferredHolder<SoundEvent, SoundEvent> UI_ARM = sound("ui_arm");
+    public static final DeferredHolder<SoundEvent, SoundEvent> UI_SAFE = sound("ui_safe");
+    public static final DeferredHolder<SoundEvent, SoundEvent> UI_LOAD = sound("ui_load");
+    public static final DeferredHolder<SoundEvent, SoundEvent> UI_UPGRADE = sound("ui_upgrade");
 
     private static DeferredHolder<SoundEvent, SoundEvent> sound(String name) {
         return SOUNDS.register(name, () -> SoundEvent.createVariableRangeEvent(
@@ -70,6 +79,9 @@ public class TurretMod {
         if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) {
             event.accept(TURRET_ITEM.get());
             event.accept(AMMO.get());
+            event.accept(RANGE_UPGRADE.get());
+            event.accept(DAMAGE_UPGRADE.get());
+            event.accept(ARMOR_UPGRADE.get());
         }
     }
 

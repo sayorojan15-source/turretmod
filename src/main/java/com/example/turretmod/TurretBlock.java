@@ -65,7 +65,7 @@ public class TurretBlock extends BaseEntityBlock {
                 turret.repair(20);
                 stack.consume(1, player);
                 player.displayClientMessage(Component.translatable("message.turretmod.repaired",
-                        turret.getHealth(), TurretBlockEntity.MAX_HEALTH), true);
+                        turret.getHealth(), turret.maxHealth()), true);
             }
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }

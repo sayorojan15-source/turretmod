@@ -1,0 +1,1 @@
+{"type": "minecraft:crafting_shaped", "category": "redstone", "pattern": ["III", "ICI", "IRI"], "key": {"I": {"item": "minecraft:iron_ingot"}, "C": {"item": "minecraft:diamond"}, "R": {"item": "minecraft:redstone"}}, "result": {"id": "turretmod:damage_upgrade", "count": 1}}

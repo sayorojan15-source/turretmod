@@ -14,7 +14,7 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
 public class TurretMenu extends AbstractContainerMenu {
-    public static final int AMMO_X = 53, AMMO_Y = 76, INV_Y = 122;
+    public static final int AMMO_X = 9, AMMO_Y = 87, UPGRADE_X = 115, INV_Y = 140;
 
     private final ContainerData data;
     private final ContainerLevelAccess access;
@@ -27,7 +27,7 @@ public class TurretMenu extends AbstractContainerMenu {
 
         boolean server = !player.level().isClientSide;
         this.turret = server && player.level().getBlockEntity(pos) instanceof TurretBlockEntity t ? t : null;
-        this.data = turret != null ? turret.data : new SimpleContainerData(3);
+        this.data = turret != null ? turret.data : new SimpleContainerData(4);
         IItemHandler ammo = turret != null ? turret.ammo : new ItemStackHandler(TurretBlockEntity.AMMO_SLOTS) {
             @Override
             public boolean isItemValid(int slot, ItemStack stack) {
@@ -37,6 +37,21 @@ public class TurretMenu extends AbstractContainerMenu {
 
         for (int i = 0; i < TurretBlockEntity.AMMO_SLOTS; i++) {
             addSlot(new SlotItemHandler(ammo, i, AMMO_X + i * 18, AMMO_Y));
+        }
+        IItemHandler upgrades = turret != null ? turret.upgrades
+                : new ItemStackHandler(TurretBlockEntity.UPGRADE_SLOTS) {
+            @Override
+            public boolean isItemValid(int slot, ItemStack stack) {
+                return stack.is(TurretBlockEntity.upgradeItem(slot));
+            }
+
+            @Override
+            public int getSlotLimit(int slot) {
+                return TurretBlockEntity.MAX_LEVEL;
+            }
+        };
+        for (int i = 0; i < TurretBlockEntity.UPGRADE_SLOTS; i++) {
+            addSlot(new SlotItemHandler(upgrades, i, UPGRADE_X + i * 18, AMMO_Y));
         }
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
@@ -51,6 +66,8 @@ public class TurretMenu extends AbstractContainerMenu {
 
     public int health() { return data.get(0); }
     public int rounds() { return data.get(1); }
+    public int maxHealth() { return Math.max(1, data.get(3)); }
+    public int upgradeLevel(int i) { return slots.get(TurretBlockEntity.AMMO_SLOTS + i).getItem().getCount(); }
     public boolean targets(TargetMode mode) { return (data.get(2) & mode.bit()) != 0; }
 
     @Override
@@ -66,7 +83,7 @@ public class TurretMenu extends AbstractContainerMenu {
         if (!slot.hasItem()) return ItemStack.EMPTY;
         ItemStack stack = slot.getItem();
         ItemStack copy = stack.copy();
-        int turretSlots = TurretBlockEntity.AMMO_SLOTS;
+        int turretSlots = TurretBlockEntity.AMMO_SLOTS + TurretBlockEntity.UPGRADE_SLOTS;
         boolean moved = index < turretSlots
                 ? moveItemStackTo(stack, turretSlots, slots.size(), true)
                 : moveItemStackTo(stack, 0, turretSlots, false);

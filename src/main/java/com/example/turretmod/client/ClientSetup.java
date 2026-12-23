@@ -1,5 +1,6 @@
 package com.example.turretmod.client;
 
+import com.example.turretmod.TurretBlockEntity;
 import com.example.turretmod.TurretMod;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -11,6 +12,7 @@ import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 public class ClientSetup {
     @SubscribeEvent
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        TurretBlockEntity.clientSounds = TurretSounds::tick;
         event.registerBlockEntityRenderer(TurretMod.TURRET_BE.get(), TurretRenderer::new);
     }
 

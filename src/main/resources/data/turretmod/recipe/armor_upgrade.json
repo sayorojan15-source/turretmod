@@ -1,0 +1,1 @@
+{"type": "minecraft:crafting_shaped", "category": "redstone", "pattern": ["III", "ICI", "IRI"], "key": {"I": {"item": "minecraft:iron_ingot"}, "C": {"item": "minecraft:iron_block"}, "R": {"item": "minecraft:redstone"}}, "result": {"id": "turretmod:armor_upgrade", "count": 1}}

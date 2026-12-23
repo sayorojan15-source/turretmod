@@ -2,7 +2,6 @@ package com.example.turretmod;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -25,7 +24,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -40,20 +39,21 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 public class TurretBlockEntity extends BlockEntity implements MenuProvider {
     // Tuning values
-    public static final int MAX_HEALTH = 100;
+    public static final int BASE_HEALTH = 100, HEALTH_PER_LEVEL = 50;
+    public static final int BASE_RANGE = 16, RANGE_PER_LEVEL = 4;
+    public static final float BASE_DAMAGE = 1.5F, DAMAGE_PER_LEVEL = 0.5F;
+    public static final int UPGRADE_SLOTS = 3, MAX_LEVEL = 3; // slots: range, damage, armor
     public static final int AMMO_SLOTS = 4;
     private static final int ROUNDS_PER_BELT = 25;
-    private static final double RANGE = 16.0;
     private static final double AGGRO_RANGE = 10.0;
-    private static final float DAMAGE = 1.5F;
     private static final double KNOCKBACK = 0.12;
     private static final int FIRE_INTERVAL = 2;
     private static final int SPIN_UP_TICKS = 26; // matches the spin-up sound
-    private static final int SPIN_HOLD = 8;      // short pause before winding down
-    private static final int FIRE_SOUND_TICKS = 10; // how often the firing loop restarts
+    private static final int SPIN_HOLD = 5;      // bridges the gap between one target and the next
 
     public final ItemStackHandler ammo = new ItemStackHandler(AMMO_SLOTS) {
         @Override
@@ -67,6 +67,49 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         }
     };
 
+    public static Item upgradeItem(int slot) {
+        return switch (slot) {
+            case 0 -> TurretMod.RANGE_UPGRADE.get();
+            case 1 -> TurretMod.DAMAGE_UPGRADE.get();
+            default -> TurretMod.ARMOR_UPGRADE.get();
+        };
+    }
+
+    public final ItemStackHandler upgrades = new ItemStackHandler(UPGRADE_SLOTS) {
+        @Override
+        public boolean isItemValid(int slot, ItemStack stack) {
+            return stack.is(upgradeItem(slot));
+        }
+
+        @Override
+        public int getSlotLimit(int slot) {
+            return MAX_LEVEL;
+        }
+
+        @Override
+        protected void onContentsChanged(int slot) {
+            // Keep the same health percentage when armor is added or removed.
+            int newMax = maxHealth();
+            if (newMax != lastMaxHealth) {
+                health = Math.max(1, health * newMax / lastMaxHealth);
+                lastMaxHealth = newMax;
+            }
+            setChanged();
+        }
+    };
+
+    private int level(int slot) {
+        return Math.min(MAX_LEVEL, upgrades.getStackInSlot(slot).getCount());
+    }
+
+    private double range() {
+        return BASE_RANGE + level(0) * RANGE_PER_LEVEL;
+    }
+
+    public int maxHealth() {
+        return BASE_HEALTH + level(2) * HEALTH_PER_LEVEL;
+    }
+
     // Values shown in the menu
     public final ContainerData data = new ContainerData() {
         @Override
@@ -75,6 +118,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
                 case 0 -> health;
                 case 1 -> totalRounds();
                 case 2 -> modes;
+                case 3 -> maxHealth();
                 default -> 0;
             };
         }
@@ -85,19 +129,21 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
 
         @Override
         public int getCount() {
-            return 3;
+            return 4;
         }
     };
 
     private int modes = TargetMode.HOSTILE.bit();
-    private int health = MAX_HEALTH;
+    private int health = BASE_HEALTH;
+    private int lastMaxHealth = BASE_HEALTH;
+    public static Consumer<TurretBlockEntity> clientSounds = turret -> { }; // set on the client
+    public Object soundState;
     private int rounds; // left in the current belt
     private int targetId = -1;
     private boolean spinning;
     private boolean firing;
     private int spinTicks;
     private int idleTicks;
-    private int fireSoundTicks;
     private final Set<UUID> provoked = new HashSet<>();
 
     // Client-side animation
@@ -128,11 +174,11 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     public boolean isDamaged() {
-        return health < MAX_HEALTH;
+        return health < maxHealth();
     }
 
     public void repair(int amount) {
-        health = Math.min(MAX_HEALTH, health + amount);
+        health = Math.min(maxHealth(), health + amount);
         setChanged();
     }
 
@@ -142,6 +188,10 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
             Containers.dropItemStack(level, worldPosition.getX(), worldPosition.getY(), worldPosition.getZ(),
                     ammo.getStackInSlot(i));
             ammo.setStackInSlot(i, ItemStack.EMPTY);
+        }
+        for (int i = 0; i < upgrades.getSlots(); i++) {
+            Containers.dropItemStack(level, worldPosition.getX(), worldPosition.getY(), worldPosition.getZ(),
+                    upgrades.getStackInSlot(i).copy());
         }
     }
 
@@ -190,7 +240,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         if (active) {
             target = level.getEntity(targetId) instanceof Mob mob && isValid(level, mob) ? mob : null;
             if (target == null && level.getGameTime() % 2 == 0) {
-                target = level.getEntitiesOfClass(Mob.class, new AABB(worldPosition).inflate(RANGE),
+                target = level.getEntitiesOfClass(Mob.class, new AABB(worldPosition).inflate(range()),
                                 mob -> isValid(level, mob))
                         .stream()
                         .min(Comparator.comparingDouble(mob -> mob.distanceToSqr(pivot())))
@@ -200,17 +250,15 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
 
         boolean wasSpinning = spinning;
         boolean wasFiring = firing;
-        firing = false;
-        if (fireSoundTicks > 0) fireSoundTicks--;
         if (target != null) {
             if (!spinning) {
                 spinning = true;
                 spinTicks = 0;
-                play(level, TurretMod.SPIN_UP.get(), 1.0F);
             }
             idleTicks = 0;
             spinTicks++;
-            if (spinTicks >= SPIN_UP_TICKS) {
+            firing = false;
+            if (spinTicks >= SPIN_UP_TICKS && totalRounds() > 0) {
                 firing = true;
                 if (spinTicks % FIRE_INTERVAL == 0 && useRound()) {
                     shoot(level, target);
@@ -218,7 +266,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
             }
         } else if (spinning && ++idleTicks >= SPIN_HOLD) {
             spinning = false;
-            play(level, TurretMod.SPIN_DOWN.get(), 1.0F);
+            firing = false;
         }
 
         int id = target == null ? -1 : target.getId();
@@ -233,7 +281,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         Vec3 end = mob.getBoundingBox().getCenter();
         TargetMode group = TargetMode.of(mob);
         if (!mob.isAlive() || mob.isInvulnerable() || group == null || (modes & group.bit()) == 0) return false;
-        if (start.distanceToSqr(end) > RANGE * RANGE) return false;
+        if (start.distanceToSqr(end) > range() * range()) return false;
         Vec3 from = start.add(end.subtract(start).normalize().scale(0.8));
         return level.clip(new ClipContext(from, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE,
                 CollisionContext.empty())).getType() == HitResult.Type.MISS;
@@ -247,19 +295,9 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
 
         level.sendParticles(ParticleTypes.SMOKE, muzzle.x, muzzle.y, muzzle.z, 1, 0, 0, 0, 0.01);
 
-        // Brass casings thrown out of the side. A count of 0 makes the offsets a velocity.
-        Vec3 side = dir.cross(new Vec3(0, 1, 0)).normalize();
-        Vec3 port = start.add(side.scale(-0.25));
-        level.sendParticles(new ItemParticleOption(ParticleTypes.ITEM, new ItemStack(Items.GOLD_NUGGET)),
-                port.x, port.y, port.z, 0, -side.x, 1.0, -side.z, 0.15);
-        if (fireSoundTicks <= 0) {
-            play(level, TurretMod.FIRE.get(), 1.0F);
-            fireSoundTicks = FIRE_SOUND_TICKS;
-        }
-
         provoked.add(target.getUUID());
         target.invulnerableTime = 0;
-        if (target.hurt(level.damageSources().generic(), DAMAGE)) {
+        if (target.hurt(level.damageSources().generic(), BASE_DAMAGE + level(1) * DAMAGE_PER_LEVEL)) {
             // knockback() pushes away from the given direction, so pass it reversed.
             target.knockback(KNOCKBACK, -dir.x, -dir.z);
             target.hurtMarked = true;
@@ -335,6 +373,11 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         }
         spinSpeed = spinning ? Math.min(48F, spinSpeed + 2F) : Math.max(0F, spinSpeed - 1.8F);
         spin += spinSpeed;
+        clientSounds.accept(this);
+    }
+
+    public boolean isSpinning() {
+        return spinning;
     }
 
     public boolean isFiring() {
@@ -360,12 +403,15 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         tag.putInt("Health", health);
         tag.putInt("Rounds", rounds);
         tag.put("Ammo", ammo.serializeNBT(registries));
+        tag.put("Upgrades", upgrades.serializeNBT(registries));
     }
 
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
         if (tag.contains("Modes")) modes = tag.getInt("Modes");
+        if (tag.contains("Upgrades")) upgrades.deserializeNBT(registries, tag.getCompound("Upgrades"));
+        lastMaxHealth = maxHealth();
         if (tag.contains("Health")) health = tag.getInt("Health");
         rounds = tag.getInt("Rounds");
         if (tag.contains("Ammo")) ammo.deserializeNBT(registries, tag.getCompound("Ammo"));

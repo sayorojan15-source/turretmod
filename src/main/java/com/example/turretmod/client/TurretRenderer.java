@@ -22,6 +22,7 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
     private static final ResourceLocation AMMO_BOX = texture("ammo_box");
     private static final ResourceLocation FLASH = texture("muzzle_flash");
     private static final ResourceLocation TRACER = texture("tracer");
+    private static final ResourceLocation BRASS = texture("brass");
     private static final int FULL_BRIGHT = 0xF000F0;
 
     private static ResourceLocation texture(String name) {
@@ -34,6 +35,8 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
     @Override
     public void render(TurretBlockEntity turret, float partial, PoseStack pose, MultiBufferSource buffers,
                        int light, int overlay) {
+        renderCasings(turret, partial, pose, buffers, light, overlay);
+
         Entity target = turret.getTargetEntity();
         if (turret.isFiring() && target != null && turret.getLevel() != null) {
             renderGunfire(turret, target, partial, pose, buffers, overlay);
@@ -76,14 +79,16 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
         pose.mulPose(Axis.YP.rotationDegrees((float) (Mth.atan2(d.x, d.z) * Mth.RAD_TO_DEG)));
         pose.mulPose(Axis.XP.rotationDegrees((float) (-Mth.atan2(d.y, d.horizontalDistance()) * Mth.RAD_TO_DEG)));
 
-        // Bullets: short glowing streaks flying to the target
+        // Bullets: a white-hot core inside two see-through glowing shells
         float start = 16F;
         float travel = (float) d.length() * 16F - start - 8F;
         if (travel > 0) {
-            for (int i = 0; i < 3; i++) {
-                float progress = (time * 0.45F + i / 3F) % 1F;
-                cube(TRACER, -0.3F, -0.3F, start + progress * travel, 0.6F, 0.6F, 7,
-                        pose, buffers, FULL_BRIGHT, overlay);
+            for (int i = 0; i < 4; i++) {
+                float z = start + ((time * 0.4F + i / 4F) % 1F) * travel;
+                cube(TRACER, -0.45F, -0.45F, z, 0.9F, 0.9F, 7, pose, buffers, FULL_BRIGHT, overlay);
+                VertexConsumer glow = buffers.getBuffer(RenderType.lightning());
+                glowBox(glow, pose.last(), 1.1F, z - 1, 9, 255, 190, 40, 150);
+                glowBox(glow, pose.last(), 2.2F, z - 2, 11, 255, 110, 10, 70);
             }
         }
 
@@ -95,6 +100,45 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
             cube(FLASH, -4, -4, 15.5F, 8, 8, 0.02F, pose, buffers, FULL_BRIGHT, overlay);
         }
         pose.popPose();
+    }
+
+    /** Brass thrown from the right side of the gun. Each casing loops through a short arc. */
+    private void renderCasings(TurretBlockEntity turret, float partial, PoseStack pose,
+                               MultiBufferSource buffers, int light, int overlay) {
+        if (!turret.isFiring() || turret.getLevel() == null) return;
+        float time = (turret.getLevel().getGameTime() % 1000) + partial;
+        pose.pushPose();
+        pose.translate(0.5, 0.95, 0.5);
+        pose.mulPose(Axis.YP.rotationDegrees(Mth.rotLerp(partial, turret.oldYaw, turret.yaw)));
+        for (int i = 0; i < 30; i++) {
+            float age = (time + i * 0.5F) % 15F; // ticks since this casing left the gun
+            float spread = ((i * 7) % 11 - 5) / 5F;
+            pose.pushPose();
+            pose.translate((-4F - age * (1.0F + 0.2F * spread)) / 16F,
+                    (age * 1.6F - age * age * 0.17F) / 16F,
+                    (-1F + age * 0.35F * spread) / 16F);
+            pose.mulPose(Axis.XP.rotationDegrees(age * 47F + i * 31F));
+            pose.mulPose(Axis.ZP.rotationDegrees(age * 29F + i * 53F));
+            cube(BRASS, -0.45F, -0.45F, -1.1F, 0.9F, 0.9F, 2.2F, pose, buffers, light, overlay);
+            pose.popPose();
+        }
+        pose.popPose();
+    }
+
+    /** An additive box, so overlapping layers brighten like a glow. */
+    private void glowBox(VertexConsumer out, PoseStack.Pose p, float half, float z, float length,
+                         int r, int g, int b, int a) {
+        float n = -half / 16F, h = half / 16F, z0 = z / 16F, z1 = (z + length) / 16F;
+        float[][] corners = {
+                {h, n, z0}, {n, n, z0}, {n, h, z0}, {h, h, z0},
+                {n, n, z1}, {h, n, z1}, {h, h, z1}, {n, h, z1},
+                {n, n, z0}, {n, n, z1}, {n, h, z1}, {n, h, z0},
+                {h, n, z1}, {h, n, z0}, {h, h, z0}, {h, h, z1},
+                {n, n, z0}, {h, n, z0}, {h, n, z1}, {n, n, z1},
+                {n, h, z1}, {h, h, z1}, {h, h, z0}, {n, h, z0}};
+        for (float[] c : corners) {
+            out.addVertex(p, c[0], c[1], c[2]).setColor(r, g, b, a);
+        }
     }
 
     /** Draws a textured box. Units are pixels (1/16 block). */
@@ -130,7 +174,7 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
 
     @Override
     public AABB getRenderBoundingBox(TurretBlockEntity turret) {
-        return new AABB(turret.getBlockPos()).inflate(17.0); // tracers reach as far as the turret's range
+        return new AABB(turret.getBlockPos()).inflate(29.0); // tracers reach as far as the turret's range
     }
 
     @Override
