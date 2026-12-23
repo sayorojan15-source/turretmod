@@ -2,6 +2,7 @@ package com.example.turretmod;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -24,6 +25,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -49,8 +51,9 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
     private static final float DAMAGE = 1.5F;
     private static final double KNOCKBACK = 0.12;
     private static final int FIRE_INTERVAL = 2;
-    private static final int SPIN_UP_TICKS = 24; // matches the spin-up sound
-    private static final int SPIN_HOLD = 30;     // barrels keep spinning this long without a target
+    private static final int SPIN_UP_TICKS = 26; // matches the spin-up sound
+    private static final int SPIN_HOLD = 8;      // short pause before winding down
+    private static final int FIRE_SOUND_TICKS = 10; // how often the firing loop restarts
 
     public final ItemStackHandler ammo = new ItemStackHandler(AMMO_SLOTS) {
         @Override
@@ -91,8 +94,10 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
     private int rounds; // left in the current belt
     private int targetId = -1;
     private boolean spinning;
+    private boolean firing;
     private int spinTicks;
     private int idleTicks;
+    private int fireSoundTicks;
     private final Set<UUID> provoked = new HashSet<>();
 
     // Client-side animation
@@ -194,6 +199,9 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         }
 
         boolean wasSpinning = spinning;
+        boolean wasFiring = firing;
+        firing = false;
+        if (fireSoundTicks > 0) fireSoundTicks--;
         if (target != null) {
             if (!spinning) {
                 spinning = true;
@@ -202,8 +210,11 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
             }
             idleTicks = 0;
             spinTicks++;
-            if (spinTicks >= SPIN_UP_TICKS && spinTicks % FIRE_INTERVAL == 0 && useRound()) {
-                shoot(level, target);
+            if (spinTicks >= SPIN_UP_TICKS) {
+                firing = true;
+                if (spinTicks % FIRE_INTERVAL == 0 && useRound()) {
+                    shoot(level, target);
+                }
             }
         } else if (spinning && ++idleTicks >= SPIN_HOLD) {
             spinning = false;
@@ -211,7 +222,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         }
 
         int id = target == null ? -1 : target.getId();
-        if (id != targetId || spinning != wasSpinning) {
+        if (id != targetId || spinning != wasSpinning || firing != wasFiring) {
             targetId = id;
             sync();
         }
@@ -234,13 +245,17 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         Vec3 dir = path.normalize();
         Vec3 muzzle = start.add(dir.scale(0.95));
 
-        level.sendParticles(ParticleTypes.SMALL_FLAME, muzzle.x, muzzle.y, muzzle.z, 2, 0.03, 0.03, 0.03, 0.01);
         level.sendParticles(ParticleTypes.SMOKE, muzzle.x, muzzle.y, muzzle.z, 1, 0, 0, 0, 0.01);
-        for (double d = 1.5; d < path.length(); d += 1.0) {
-            Vec3 p = start.add(dir.scale(d));
-            level.sendParticles(ParticleTypes.CRIT, p.x, p.y, p.z, 1, 0, 0, 0, 0);
+
+        // Brass casings thrown out of the side. A count of 0 makes the offsets a velocity.
+        Vec3 side = dir.cross(new Vec3(0, 1, 0)).normalize();
+        Vec3 port = start.add(side.scale(-0.25));
+        level.sendParticles(new ItemParticleOption(ParticleTypes.ITEM, new ItemStack(Items.GOLD_NUGGET)),
+                port.x, port.y, port.z, 0, -side.x, 1.0, -side.z, 0.15);
+        if (fireSoundTicks <= 0) {
+            play(level, TurretMod.FIRE.get(), 1.0F);
+            fireSoundTicks = FIRE_SOUND_TICKS;
         }
-        play(level, TurretMod.FIRE.get(), 0.95F + level.random.nextFloat() * 0.1F);
 
         provoked.add(target.getUUID());
         target.invulnerableTime = 0;
@@ -322,6 +337,15 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         spin += spinSpeed;
     }
 
+    public boolean isFiring() {
+        return firing;
+    }
+
+    /** The mob currently being aimed at, as seen by the client. */
+    public Entity getTargetEntity() {
+        return level == null || targetId == -1 ? null : level.getEntity(targetId);
+    }
+
     private void sync() {
         setChanged();
         if (level != null && !level.isClientSide) {
@@ -347,6 +371,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         if (tag.contains("Ammo")) ammo.deserializeNBT(registries, tag.getCompound("Ammo"));
         targetId = tag.contains("Target") ? tag.getInt("Target") : -1;
         spinning = tag.getBoolean("Spinning");
+        firing = tag.getBoolean("Firing");
     }
 
     @Override
@@ -354,6 +379,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         CompoundTag tag = new CompoundTag();
         tag.putInt("Target", targetId);
         tag.putBoolean("Spinning", spinning);
+        tag.putBoolean("Firing", firing);
         return tag;
     }
 
