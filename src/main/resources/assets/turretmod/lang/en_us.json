@@ -1,0 +1,7 @@
+{
+  "block.turretmod.minigun_turret": "Minigun Turret",
+  "message.turretmod.mode": "Targeting: %s",
+  "mode.turretmod.hostile": "Hostile mobs",
+  "mode.turretmod.neutral": "Neutral mobs",
+  "mode.turretmod.peaceful": "Peaceful mobs"
+}
