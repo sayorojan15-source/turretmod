@@ -37,6 +37,7 @@ public enum TargetMode {
     /** Which group a mob belongs to, or null if it must never be shot. */
     public static TargetMode of(Mob mob) {
         // Protect villagers, pets, name-tagged mobs and player-built golems.
+        if (mob instanceof Soldier) return null;
         if (mob.getType().is(NEVER_TARGET) || mob.hasCustomName()) return null;
         if (mob instanceof TamableAnimal pet && pet.isTame()) return null;
         if (mob instanceof AbstractHorse horse && horse.isTamed()) return null;

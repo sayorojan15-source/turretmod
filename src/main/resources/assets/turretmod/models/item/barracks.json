@@ -1,1 +1,3 @@
-{"parent":"turretmod:block/barracks"}
+{
+ "parent": "turretmod:block/barracks"
+}

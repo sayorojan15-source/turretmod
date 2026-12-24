@@ -20,11 +20,14 @@ public class ClientSetup {
         DropPodBlockEntity.clientImpact = ScreenShake::impact;
         event.registerBlockEntityRenderer(TurretMod.DROP_POD_BE.get(), DropPodRenderer::new);
         event.registerEntityRenderer(TurretMod.BEACON_BALL_ENTITY.get(), ThrownItemRenderer::new);
-        event.registerEntityRenderer(TurretMod.BARRACKS_SOLDIER.get(), BarracksSoldierRenderer::new);
+        event.registerBlockEntityRenderer(TurretMod.BARRACKS_BE.get(), BarracksRenderer::new);
+        event.registerEntityRenderer(TurretMod.SOLDIER.get(), SoldierRenderer::new);
+        event.registerEntityRenderer(TurretMod.SHOT_ENTITY.get(), ShotRenderer::new);
     }
 
     @SubscribeEvent
     public static void registerScreens(RegisterMenuScreensEvent event) {
         event.register(TurretMod.TURRET_MENU.get(), TurretScreen::new);
+        event.register(TurretMod.BARRACKS_MENU.get(), BarracksScreen::new);
     }
 }

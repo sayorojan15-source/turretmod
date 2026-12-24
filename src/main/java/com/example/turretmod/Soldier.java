@@ -1,0 +1,499 @@
+package com.example.turretmod;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.EnderMan;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.Comparator;
+import java.util.List;
+
+/** One class for all five units; the unit type and rank decide how it fights. */
+public class Soldier extends PathfinderMob {
+    public static final int IDLE = 0, AIM = 1, RELOAD = 2;
+
+    private static final EntityDataAccessor<Integer> UNIT =
+            SynchedEntityData.defineId(Soldier.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> RANK =
+            SynchedEntityData.defineId(Soldier.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> ACTION =
+            SynchedEntityData.defineId(Soldier.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> SHOTS =
+            SynchedEntityData.defineId(Soldier.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> BASHES =
+            SynchedEntityData.defineId(Soldier.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> SPRAYING =
+            SynchedEntityData.defineId(Soldier.class, EntityDataSerializers.BOOLEAN);
+
+    private BlockPos home;
+    private Mob target;
+    private int ammo = -1;       // -1 until first filled
+    private int reloading;       // ticks left
+    private int cooldown;        // ticks until the next volley
+    private int burst, burstTimer;
+    private int still;           // ticks it must stand its ground
+    private int bashCooldown;
+    private int patrolIndex, patrolWait;
+
+    // Client-side animation
+    public float aim, oldAim;
+    public int recoil, bashTime, reloadTime;
+    private int seenShots, seenBashes;
+
+    public Soldier(EntityType<? extends Soldier> type, Level level) {
+        super(type, level);
+        setPersistenceRequired();
+    }
+
+    public static AttributeSupplier.Builder createAttributes() {
+        return Mob.createMobAttributes()
+                .add(Attributes.MAX_HEALTH, 20)
+                .add(Attributes.MOVEMENT_SPEED, 0.3)
+                .add(Attributes.FOLLOW_RANGE, 48)
+                .add(Attributes.KNOCKBACK_RESISTANCE, 0.1);
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(UNIT, 0);
+        builder.define(RANK, 1);
+        builder.define(ACTION, IDLE);
+        builder.define(SHOTS, 0);
+        builder.define(BASHES, 0);
+        builder.define(SPRAYING, false);
+    }
+
+    @Override
+    protected void registerGoals() {
+        goalSelector.addGoal(0, new FloatGoal(this));
+    }
+
+    public UnitType unit() { return UnitType.byId(entityData.get(UNIT)); }
+    public int rank() { return entityData.get(RANK); }
+    public int action() { return entityData.get(ACTION); }
+    public boolean spraying() { return entityData.get(SPRAYING); }
+    public BlockPos home() { return home; }
+
+    /** Called when the barracks deploys this soldier. */
+    public void enlist(UnitType type, int rank, BlockPos barracks) {
+        entityData.set(UNIT, type.ordinal());
+        home = barracks;
+        setRank(rank);
+        setHealth(getMaxHealth());
+        setCustomName(Component.translatable("unit.turretmod." + type.name().toLowerCase(java.util.Locale.ROOT)));
+    }
+
+    /** Upgrading the barracks upgrades the soldiers already in the field. */
+    public void setRank(int rank) {
+        entityData.set(RANK, rank);
+        int health = unit().health;
+        if (unit() == UnitType.SCOUT) health = rank >= 3 ? 36 : rank == 2 ? 28 : 20;
+        getAttribute(Attributes.MAX_HEALTH).setBaseValue(health);
+        getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(unit() == UnitType.RIOTER ? 0.27 : 0.3);
+        setHealth(Math.min(getHealth(), getMaxHealth()));
+    }
+
+    public int magazine() {
+        return switch (unit()) {
+            case SCOUT -> rank() >= 2 ? 24 : 8;
+            case TROOPER -> 4;
+            case RIOTER -> 12;
+            case RAIL -> 5;
+            case FLAME -> 60;
+        };
+    }
+
+    private int reloadTicks() {
+        return switch (unit()) {
+            case SCOUT -> rank() >= 2 ? 50 : 40;
+            case TROOPER -> 130; // six and a half seconds
+            case RIOTER -> 45;
+            case RAIL -> 70;
+            case FLAME -> 60;
+        };
+    }
+
+    // ---------------- thinking ----------------
+
+    @Override
+    protected void customServerAiStep() {
+        super.customServerAiStep();
+        ServerLevel level = (ServerLevel) level();
+        if (ammo < 0) ammo = magazine();
+        if (cooldown > 0) cooldown--;
+        if (still > 0) still--;
+        if (bashCooldown > 0) bashCooldown--;
+
+        if (tickCount % 8 == 0 || (target != null && !target.isAlive())) target = findTarget();
+        if (tickCount % 20 == 0) {
+            drawAggro(level);
+            if (target == null && getHealth() < getMaxHealth() && hurtTime == 0) heal(1F);
+        }
+
+        if (reloading > 0 && --reloading == 0) {
+            ammo = magazine();
+        }
+        if (ammo <= 0 && reloading == 0 && burst == 0) reload();
+        // Top up between fights.
+        if (target == null && reloading == 0 && ammo < magazine() && tickCount % 40 == 0) reload();
+
+        boolean spraying = false;
+        if (target != null) {
+            double distance = distanceTo(target);
+            boolean sees = hasLineOfSight(target);
+            move(distance, sees);
+            if (sees && distance <= unit().range) spraying = fight(level, distance);
+        } else {
+            burst = 0;
+            patrol(level);
+        }
+        entityData.set(SPRAYING, spraying);
+        entityData.set(ACTION, reloading > 0 ? RELOAD : target != null ? AIM : IDLE);
+    }
+
+    private void reload() {
+        reloading = reloadTicks();
+        playSound(TurretMod.GUN_RELOAD.get(), 0.7F, unit() == UnitType.TROOPER ? 0.7F : 1F);
+    }
+
+    private boolean isEnemy(Mob mob) {
+        if (mob == this || mob instanceof Soldier || !mob.isAlive() || mob.isInvulnerable()) return false;
+        TargetMode group = TargetMode.of(mob);
+        if (group == TargetMode.HOSTILE) return true;
+        // Neutral mobs only once they start a fight with our side.
+        return group == TargetMode.NEUTRAL && (mob.getTarget() instanceof Player || mob.getTarget() instanceof Soldier);
+    }
+
+    /** Also used by bullets, rockets and flames, so nothing friendly ever gets hurt. */
+    public boolean canHarm(LivingEntity entity) {
+        return entity instanceof Mob mob && isEnemy(mob);
+    }
+
+    private Mob findTarget() {
+        double reach = unit().range + 6;
+        return level().getEntitiesOfClass(Mob.class, getBoundingBox().inflate(reach, 10, reach),
+                        mob -> isEnemy(mob) && hasLineOfSight(mob))
+                .stream().min(Comparator.comparingDouble((Mob mob) -> distanceToSqr(mob))).orElse(null);
+    }
+
+    /** Monsters near a soldier that have nothing else to do come after it. */
+    private void drawAggro(ServerLevel level) {
+        for (Monster monster : level.getEntitiesOfClass(Monster.class, getBoundingBox().inflate(14))) {
+            if (monster.getTarget() == null && !(monster instanceof Creeper) && !(monster instanceof EnderMan)
+                    && TargetMode.of(monster) == TargetMode.HOSTILE && monster.hasLineOfSight(this)) {
+                monster.setTarget(this);
+            }
+        }
+    }
+
+    private void face(LivingEntity entity) {
+        getLookControl().setLookAt(entity, 40F, 40F);
+        float yaw = (float) (Mth.atan2(entity.getZ() - getZ(), entity.getX() - getX()) * Mth.RAD_TO_DEG) - 90F;
+        setYRot(yaw);
+        yBodyRot = yaw;
+    }
+
+    private void move(double distance, boolean sees) {
+        // Riot troopers always close in, even while shooting.
+        if (unit() == UnitType.RIOTER) {
+            if (distance > 2.0 || !sees) {
+                if (tickCount % 5 == 0) getNavigation().moveTo(target, 1.0);
+            } else {
+                getNavigation().stop();
+                face(target);
+            }
+            return;
+        }
+        if (!sees || distance > unit().range - 1) {
+            if (reloading == 0 && tickCount % 10 == 0) getNavigation().moveTo(target, 1.0);
+            return;
+        }
+        getNavigation().stop();
+        face(target);
+        double tooClose = unit() == UnitType.FLAME ? 3.0 : 6.0;
+        // Stand still while shooting or reloading, otherwise walk backwards from anything close.
+        if (reloading == 0 && still == 0 && burst == 0 && distance < tooClose) {
+            getMoveControl().strafe(-0.8F, 0F);
+        } else {
+            setZza(0F);
+            setXxa(0F);
+        }
+    }
+
+    /** Returns true while the flamethrower is spraying. */
+    private boolean fight(ServerLevel level, double distance) {
+        if (unit() == UnitType.RIOTER && distance < 2.6 && bashCooldown == 0) bash(level);
+        if (reloading > 0) return false;
+
+        if (unit() == UnitType.FLAME) {
+            if (ammo <= 0) return false;
+            face(target);
+            still = 2;
+            ammo--;
+            if (tickCount % 4 == 0) flame(level);
+            if (tickCount % 6 == 0) playSound(TurretMod.FLAME.get(), 0.8F, 0.9F + random.nextFloat() * 0.2F);
+            return true;
+        }
+
+        if (burst > 0) {
+            face(target);
+            still = 4;
+            if (--burstTimer <= 0) {
+                fire();
+                burst--;
+                burstTimer = unit() == UnitType.TROOPER ? 5 : 3;
+            }
+        } else if (cooldown == 0 && ammo > 0) {
+            face(target);
+            switch (unit()) {
+                case SCOUT -> {
+                    burst = rank() >= 2 ? 3 : 1;
+                    cooldown = rank() >= 2 ? 22 : 16;
+                }
+                case TROOPER -> {
+                    burst = 4;
+                    cooldown = 30;
+                }
+                case RAIL -> {
+                    burst = 1;
+                    cooldown = 40;
+                }
+                default -> {
+                    burst = 1;
+                    cooldown = 18;
+                }
+            }
+            burstTimer = 4; // brings the weapon up first
+            still = 8;
+        }
+        return false;
+    }
+
+    private void fire() {
+        if (ammo <= 0 || target == null) return;
+        ammo--;
+        Vec3 from = new Vec3(getX(), getY() + 1.3, getZ());
+        Vec3 to = target.getBoundingBox().getCenter();
+        Vec3 dir = to.subtract(from).normalize();
+
+        int kind = Shot.BULLET;
+        float damage = 3F, pitch = 0.95F + random.nextFloat() * 0.1F, volume = 0.8F;
+        SoundEvent sound = TurretMod.PISTOL_SHOT.get();
+        double speed = 3.0;
+        switch (unit()) {
+            case SCOUT -> {
+                if (rank() >= 2) {
+                    damage = rank() >= 3 ? 3F : 2.5F;
+                    sound = TurretMod.RIFLE_SHOT.get();
+                }
+            }
+            case TROOPER -> {
+                kind = Shot.ROCKET;
+                damage = 7F;
+                speed = 1.1;
+                sound = TurretMod.ROCKET_LAUNCH.get();
+                pitch = 1.25F;
+                volume = 0.45F;
+            }
+            case RAIL -> {
+                kind = Shot.PLASMA;
+                damage = 14F;
+                speed = 2.0;
+                sound = TurretMod.PLASMA_SHOT.get();
+                volume = 1.1F;
+            }
+            default -> {
+            }
+        }
+        Shot shot = new Shot(TurretMod.SHOT_ENTITY.get(), level());
+        shot.launch(this, kind, damage, from.add(dir.scale(0.3)), dir.scale(speed));
+        level().addFreshEntity(shot);
+        level().playSound(null, getX(), getY(), getZ(), sound, SoundSource.NEUTRAL, volume, pitch);
+        entityData.set(SHOTS, entityData.get(SHOTS) + 1);
+    }
+
+    private void bash(ServerLevel level) {
+        bashCooldown = 30;
+        face(target);
+        entityData.set(BASHES, entityData.get(BASHES) + 1);
+        target.invulnerableTime = 0;
+        if (target.hurt(damageSources().mobAttack(this), 4F)) {
+            target.knockback(1.0, getX() - target.getX(), getZ() - target.getZ());
+            target.hurtMarked = true;
+        }
+        playSound(TurretMod.SHIELD_BASH.get(), 1.0F, 0.9F + random.nextFloat() * 0.2F);
+    }
+
+    /** Burns every enemy in a cone in front of the nozzle. */
+    private void flame(ServerLevel level) {
+        Vec3 from = new Vec3(getX(), getY() + 1.1, getZ());
+        Vec3 dir = target.getBoundingBox().getCenter().subtract(from).normalize();
+        for (Mob mob : level.getEntitiesOfClass(Mob.class, getBoundingBox().inflate(6.5), mob -> isEnemy(mob))) {
+            Vec3 to = mob.getBoundingBox().getCenter().subtract(from);
+            double length = to.length();
+            if (length > 6.5 || (length > 1.2 && to.normalize().dot(dir) < 0.85) || !hasLineOfSight(mob)) continue;
+            mob.invulnerableTime = 0;
+            mob.hurt(damageSources().mobAttack(this), 1.5F);
+            mob.igniteForSeconds(3F);
+        }
+    }
+
+    /** Walks the patrol points in order, or guards the barracks if there are none. */
+    private void patrol(ServerLevel level) {
+        if (home == null || tickCount % 10 != 0) return;
+        List<BlockPos> points = level.getBlockEntity(home) instanceof BarracksBlockEntity barracks
+                ? barracks.points() : List.of();
+        if (!points.isEmpty()) {
+            BlockPos point = points.get(patrolIndex % points.size());
+            // Spread out a little so the squad does not stand in one spot.
+            double x = point.getX() + 0.5 + (getId() % 3 - 1) * 0.9;
+            double z = point.getZ() + 0.5 + (getId() / 3 % 3 - 1) * 0.9;
+            if (distanceToSqr(x, point.getY(), z) < 6) {
+                getNavigation().stop();
+                patrolWait += 10;
+                if (patrolWait >= 60 && points.size() > 1) {
+                    patrolWait = 0;
+                    patrolIndex++;
+                }
+            } else if (!getNavigation().moveTo(x, point.getY(), z, 0.8)) {
+                getNavigation().moveTo(point.getX() + 0.5, point.getY(), point.getZ() + 0.5, 0.8);
+            }
+        } else if (distanceToSqr(Vec3.atCenterOf(home)) > 64) {
+            getNavigation().moveTo(home.getX() + 0.5, home.getY(), home.getZ() + 0.5, 0.8);
+        } else if (getNavigation().isDone() && random.nextInt(12) == 0) {
+            getNavigation().moveTo(home.getX() + random.nextInt(9) - 4, home.getY(),
+                    home.getZ() + random.nextInt(9) - 4, 0.6);
+        }
+    }
+
+    // ---------------- damage and death ----------------
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        // No accidental friendly fire in survival.
+        if (source.getEntity() instanceof Player player && !player.isCreative()) return false;
+        Vec3 origin = source.getSourcePosition();
+        if (unit() == UnitType.RIOTER && origin != null) {
+            Vec3 to = origin.subtract(position()).multiply(1, 0, 1).normalize();
+            if (to.dot(Vec3.directionFromRotation(0, yBodyRot)) > 0.3) {
+                amount *= 0.4F; // the shield takes most of it
+                playSound(SoundEvents.SHIELD_BLOCK, 0.6F, 1.1F);
+            }
+        }
+        return super.hurt(source, amount);
+    }
+
+    @Override
+    public void die(DamageSource source) {
+        super.die(source);
+        if (!level().isClientSide && home != null
+                && level().getBlockEntity(home) instanceof BarracksBlockEntity barracks) {
+            barracks.lose(getUUID());
+        }
+    }
+
+    @Override
+    protected SoundEvent getHurtSound(DamageSource source) {
+        return SoundEvents.PLAYER_HURT;
+    }
+
+    @Override
+    protected SoundEvent getDeathSound() {
+        return SoundEvents.PLAYER_DEATH;
+    }
+
+    @Override
+    public boolean removeWhenFarAway(double distance) {
+        return false;
+    }
+
+    @Override
+    public boolean shouldShowName() {
+        return false;
+    }
+
+    @Override
+    public boolean isCustomNameVisible() {
+        return false;
+    }
+
+    // ---------------- client animation ----------------
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (!level().isClientSide) return;
+        oldAim = aim;
+        aim = Mth.clamp(aim + (action() == AIM ? 0.25F : -0.15F), 0F, 1F);
+        reloadTime = action() == RELOAD ? reloadTime + 1 : 0;
+        if (recoil > 0) recoil--;
+        if (bashTime > 0) bashTime--;
+        if (entityData.get(SHOTS) != seenShots) {
+            seenShots = entityData.get(SHOTS);
+            recoil = 4;
+        }
+        if (entityData.get(BASHES) != seenBashes) {
+            seenBashes = entityData.get(BASHES);
+            bashTime = 8;
+        }
+        if (spraying()) {
+            Vec3 look = Vec3.directionFromRotation(getXRot(), getYHeadRot());
+            Vec3 nozzle = position().add(0, 1.1, 0).add(look.scale(1.1));
+            for (int i = 0; i < 4; i++) {
+                double s = 0.25 + random.nextDouble() * 0.2;
+                level().addParticle(i == 0 ? ParticleTypes.SMALL_FLAME : ParticleTypes.FLAME,
+                        nozzle.x, nozzle.y, nozzle.z,
+                        look.x * s + (random.nextDouble() - 0.5) * 0.08,
+                        look.y * s + (random.nextDouble() - 0.5) * 0.08,
+                        look.z * s + (random.nextDouble() - 0.5) * 0.08);
+            }
+        }
+    }
+
+    /** How long a full reload takes, so the animation can be timed to it. */
+    public int reloadLength() {
+        return reloadTicks();
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putInt("Unit", entityData.get(UNIT));
+        tag.putInt("Rank", rank());
+        tag.putInt("Ammo", ammo);
+        if (home != null) tag.putLong("Home", home.asLong());
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        entityData.set(UNIT, tag.getInt("Unit"));
+        entityData.set(RANK, Math.max(1, tag.getInt("Rank")));
+        ammo = tag.contains("Ammo") ? tag.getInt("Ammo") : -1;
+        if (tag.contains("Home")) home = BlockPos.of(tag.getLong("Home"));
+    }
+}

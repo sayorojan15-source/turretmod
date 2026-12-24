@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.MenuProvider;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -41,6 +42,10 @@ public class TurretPartBlock extends Block {
         return pos.offset(2 - state.getValue(X), -state.getValue(Y), 2 - state.getValue(Z));
     }
 
+    private static boolean isCore(BlockState state) {
+        return state.is(TurretMod.HEAVY_TURRET.get()) || state.is(TurretMod.BARRACKS.get());
+    }
+
     @Override
     protected RenderShape getRenderShape(BlockState state) {
         return RenderShape.INVISIBLE;
@@ -56,8 +61,8 @@ public class TurretPartBlock extends Block {
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         BlockPos core = core(pos, state);
         if (player instanceof ServerPlayer serverPlayer
-                && level.getBlockEntity(core) instanceof TurretBlockEntity turret) {
-            serverPlayer.openMenu(turret, core);
+                && level.getBlockEntity(core) instanceof MenuProvider menu) {
+            serverPlayer.openMenu(menu, core);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
@@ -65,6 +70,7 @@ public class TurretPartBlock extends Block {
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
+        if (stack.getItem() instanceof PatrolMarkerItem) return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
         if (stack.is(Items.IRON_INGOT) && level.getBlockEntity(core(pos, state)) instanceof TurretBlockEntity turret
                 && turret.isDamaged()) {
             if (!level.isClientSide) {
@@ -79,7 +85,7 @@ public class TurretPartBlock extends Block {
     @Override
     public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
         BlockPos core = core(pos, state);
-        if (!level.isClientSide && level.getBlockState(core).is(TurretMod.HEAVY_TURRET.get())) {
+        if (!level.isClientSide && isCore(level.getBlockState(core))) {
             level.destroyBlock(core, !player.isCreative());
         }
         return super.playerWillDestroy(level, pos, state, player);
@@ -88,7 +94,7 @@ public class TurretPartBlock extends Block {
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moving) {
         BlockPos core = core(pos, state);
-        if (!state.is(newState.getBlock()) && level.getBlockState(core).is(TurretMod.HEAVY_TURRET.get())) {
+        if (!state.is(newState.getBlock()) && isCore(level.getBlockState(core))) {
             level.destroyBlock(core, true);
         }
         super.onRemove(state, level, pos, newState, moving);

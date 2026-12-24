@@ -136,5 +136,41 @@
   "sounds": [
    "turretmod:pod_stop"
   ]
+ },
+ "pistol_shot": {
+  "subtitle": "subtitles.turretmod.pistol_shot",
+  "sounds": [
+   "turretmod:pistol_shot"
+  ]
+ },
+ "rifle_shot": {
+  "subtitle": "subtitles.turretmod.rifle_shot",
+  "sounds": [
+   "turretmod:rifle_shot"
+  ]
+ },
+ "gun_reload": {
+  "subtitle": "subtitles.turretmod.gun_reload",
+  "sounds": [
+   "turretmod:gun_reload"
+  ]
+ },
+ "plasma_shot": {
+  "subtitle": "subtitles.turretmod.plasma_shot",
+  "sounds": [
+   "turretmod:plasma_shot"
+  ]
+ },
+ "flame": {
+  "subtitle": "subtitles.turretmod.flame",
+  "sounds": [
+   "turretmod:flame"
+  ]
+ },
+ "shield_bash": {
+  "subtitle": "subtitles.turretmod.shield_bash",
+  "sounds": [
+   "turretmod:shield_bash"
+  ]
  }
 }
