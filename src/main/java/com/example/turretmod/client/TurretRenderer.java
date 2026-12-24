@@ -38,6 +38,8 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
     private static final ResourceLocation CAMO = ResourceLocation.fromNamespaceAndPath(TurretMod.MODID, "textures/block/camo.png");
     private static final ResourceLocation HAZARD = ResourceLocation.fromNamespaceAndPath(TurretMod.MODID, "textures/block/hazard.png");
     private static final ResourceLocation PIXEL = texture("pixel");
+    private static final ResourceLocation PLUME = texture("plume");
+    private static final ResourceLocation FLASH_STAR = texture("flash_star");
     private static final int FULL_BRIGHT = 0xF000F0;
     private int tint = -1; // ARGB colour applied to boxes
 
@@ -373,7 +375,6 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
         // One heavy rotary cannon on each side. Only these tilt up and down.
         if (deploy > 0.42F) {
             float spin = Mth.lerp(partial, turret.oldSpin, turret.spin) + ease(deploy, 0.84F, 1F) * 720F;
-            boolean flash = turret.isFiring() && turret.getLevel() != null && turret.getLevel().getGameTime() % 2 == 0;
             for (int side = -1; side <= 1; side += 2) {
                 pose.pushPose();
                 pose.translate(side * (9F + 10F * guns) / 16F, 0, 0);
@@ -396,10 +397,8 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
                     pose.popPose();
                 }
                 pose.popPose();
-                if (flash) {
-                    cube(MUZZLE_FLASH, -8, 0, 37, 16, 0.02F, 16, pose, buffers, FULL_BRIGHT, overlay);
-                    cube(MUZZLE_FLASH, 0, -8, 37, 0.02F, 16, 16, pose, buffers, FULL_BRIGHT, overlay);
-                    cube(MUZZLE_FLASH, -7, -7, 40, 14, 14, 0.02F, pose, buffers, FULL_BRIGHT, overlay);
+                if (turret.isFiring() && turret.getLevel() != null) {
+                    renderGatlingFire(turret.getLevel().getGameTime() * 31 + side, partial, pose, buffers, overlay);
                 }
                 pose.popPose();
             }
@@ -619,7 +618,7 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
     }
 
     /** One coloured cube. Position is in blocks (snapped to the pixel grid), size in pixels. */
-    private void voxel(double x, double y, double z, float size, int argb, int light, PoseStack pose,
+    void voxel(double x, double y, double z, float size, int argb, int light, PoseStack pose,
                        MultiBufferSource buffers, int overlay) {
         if (size < 0.3F) return;
         pose.pushPose();
@@ -630,12 +629,12 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
         pose.popPose();
     }
 
-    private static Vec3 randomDirection(RandomSource random) {
+    static Vec3 randomDirection(RandomSource random) {
         return new Vec3(random.nextDouble() - 0.5, random.nextDouble() - 0.3, random.nextDouble() - 0.5).normalize();
     }
 
     /** An additive box, so overlapping layers brighten like a glow. */
-    private void glowBox(VertexConsumer out, PoseStack.Pose p, float half, float z, float length,
+    void glowBox(VertexConsumer out, PoseStack.Pose p, float half, float z, float length,
                          int r, int g, int b, int a) {
         float n = -half / 16F, h = half / 16F, z0 = z / 16F, z1 = (z + length) / 16F;
         float[][] corners = {
@@ -651,7 +650,7 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
     }
 
     /** Draws a textured box. Units are pixels (1/16 block). */
-    private void cube(ResourceLocation texture, float x, float y, float z, float w, float h, float d,
+    void cube(ResourceLocation texture, float x, float y, float z, float w, float h, float d,
                       PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(texture));
         PoseStack.Pose p = pose.last();
@@ -688,6 +687,47 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
                         float x, float y, float z, float u, float v) {
         out.addVertex(p, x, y, z).setColor(tint).setUv(u, v).setOverlay(overlay).setLight(light)
                 .setNormal(p, nx, ny, nz);
+    }
+
+    /** A huge, constantly flickering fireball at the muzzle, like a ship's close-in gun. */
+    private void renderGatlingFire(long seed, float partial, PoseStack pose, MultiBufferSource buffers, int overlay) {
+        RandomSource random = RandomSource.create(seed + (partial > 0.5F ? 7919 : 0)); // changes 40 times a second
+        float length = 0.75F + random.nextFloat() * 0.5F;
+        float width = 0.8F + random.nextFloat() * 0.35F;
+        pose.pushPose();
+        pose.translate(0, 0, 37F / 16F);
+
+        // Long ragged tongue of fire, built from crossed sheets
+        pose.pushPose();
+        pose.mulPose(Axis.ZP.rotationDegrees(random.nextFloat() * 60F));
+        pose.scale(width, width, length);
+        for (int i = 0; i < 4; i++) {
+            cube(PLUME, -13, 0, -2, 26, 0, 54, pose, buffers, FULL_BRIGHT, overlay);
+            pose.mulPose(Axis.ZP.rotationDegrees(45));
+        }
+        pose.popPose();
+
+        // Spiked star right at the barrels
+        pose.pushPose();
+        pose.mulPose(Axis.ZP.rotationDegrees(random.nextFloat() * 360F));
+        float star = 30F + random.nextFloat() * 12F;
+        cube(FLASH_STAR, -star / 2, -star / 2, 2, star, star, 0.02F, pose, buffers, FULL_BRIGHT, overlay);
+        pose.mulPose(Axis.ZP.rotationDegrees(34));
+        cube(FLASH_STAR, -star / 3, -star / 3, 9, star / 1.5F, star / 1.5F, 0.02F, pose, buffers, FULL_BRIGHT, overlay);
+        pose.popPose();
+
+        VertexConsumer glow = buffers.getBuffer(RenderType.lightning());
+        glowBox(glow, pose.last(), 3.5F * width, 0, 14 * length, 255, 235, 170, 150);
+        glowBox(glow, pose.last(), 7F * width, -1, 24 * length, 255, 140, 30, 70);
+        glowBox(glow, pose.last(), 11F * width, -3, 16 * length, 255, 90, 10, 35);
+
+        // Sparks spat forward
+        for (int i = 0; i < 10; i++) {
+            double z = (14 + random.nextInt(40)) / 16.0;
+            voxel((random.nextFloat() - 0.5) * z * 0.7, (random.nextFloat() - 0.5) * z * 0.7, z,
+                    0.7F + random.nextFloat() * 0.9F, 0xFFFFC840, FULL_BRIGHT, pose, buffers, overlay);
+        }
+        pose.popPose();
     }
 
     @Override

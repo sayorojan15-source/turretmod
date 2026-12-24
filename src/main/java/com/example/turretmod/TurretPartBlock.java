@@ -23,20 +23,22 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 public class TurretPartBlock extends Block {
     public static final IntegerProperty X = IntegerProperty.create("x", 0, 4);
     public static final IntegerProperty Z = IntegerProperty.create("z", 0, 4);
-    private static final VoxelShape SHAPE = box(0, 0, 0, 16, 9, 16);
+    public static final IntegerProperty Y = IntegerProperty.create("y", 0, 2);
+    private static final VoxelShape SHAPE = box(0, 0, 0, 16, 16, 16);
+    private static final VoxelShape TOP_SHAPE = box(0, 0, 0, 16, 12, 16);
 
     public TurretPartBlock(Properties properties) {
         super(properties);
-        registerDefaultState(stateDefinition.any().setValue(X, 2).setValue(Z, 2));
+        registerDefaultState(stateDefinition.any().setValue(X, 2).setValue(Y, 0).setValue(Z, 2));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(X, Z);
+        builder.add(X, Y, Z);
     }
 
     public static BlockPos core(BlockPos pos, BlockState state) {
-        return pos.offset(2 - state.getValue(X), 0, 2 - state.getValue(Z));
+        return pos.offset(2 - state.getValue(X), -state.getValue(Y), 2 - state.getValue(Z));
     }
 
     @Override
@@ -46,7 +48,7 @@ public class TurretPartBlock extends Block {
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return SHAPE;
+        return state.getValue(Y) == 2 ? TOP_SHAPE : SHAPE;
     }
 
     // Right-clicking any part works like clicking the turret itself.

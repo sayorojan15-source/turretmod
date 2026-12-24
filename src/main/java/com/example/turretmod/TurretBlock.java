@@ -23,13 +23,17 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 public class TurretBlock extends BaseEntityBlock {
     public static final MapCodec<TurretBlock> CODEC = simpleCodec(TurretBlock::new);
-    private static final VoxelShape SHAPE = box(1, 0, 1, 15, 14, 15);
+    // Hitboxes roughly match what is drawn, so you cannot walk through a turret.
+    private static final VoxelShape GUN_SHAPE = box(1, 0, 1, 15, 23, 15);
+    private static final VoxelShape COIL_SHAPE = box(1, 0, 1, 15, 30, 15);
+    private static final VoxelShape HEAVY_SHAPE = box(0, 0, 0, 16, 16, 16);
 
     public TurretBlock(Properties properties) {
         super(properties);
@@ -47,7 +51,8 @@ public class TurretBlock extends BaseEntityBlock {
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return SHAPE;
+        if (state.is(TurretMod.HEAVY_TURRET.get())) return HEAVY_SHAPE;
+        return state.is(TurretMod.TESLA_TURRET.get()) ? COIL_SHAPE : GUN_SHAPE;
     }
 
     @Override
@@ -70,6 +75,7 @@ public class TurretBlock extends BaseEntityBlock {
                 for (BlockPos cell : footprint(pos, forward)) {
                     level.setBlock(cell, TurretMod.TURRET_PART.get().defaultBlockState()
                             .setValue(TurretPartBlock.X, cell.getX() - pos.getX() + 2)
+                            .setValue(TurretPartBlock.Y, cell.getY() - pos.getY())
                             .setValue(TurretPartBlock.Z, cell.getZ() - pos.getZ() + 2), 3);
                 }
                 turret.startDeploy(-forward.toYRot()); // lines the platform up with the blocks
@@ -79,13 +85,15 @@ public class TurretBlock extends BaseEntityBlock {
         }
     }
 
-    /** The 3 by 3 area around the heavy turret, not counting the centre. */
+    /** The 3 by 3 by 3 space the heavy turret fills, not counting the centre block itself. */
     private static List<BlockPos> footprint(BlockPos center, Direction forward) {
         List<BlockPos> cells = new ArrayList<>();
         Direction side = forward.getClockWise();
         for (int w = -1; w <= 1; w++) {
             for (int l = -1; l <= 1; l++) {
-                if (w != 0 || l != 0) cells.add(center.relative(side, w).relative(forward, l));
+                for (int h = 0; h <= 2; h++) {
+                    if (w != 0 || l != 0 || h != 0) cells.add(center.relative(side, w).relative(forward, l).above(h));
+                }
             }
         }
         return cells;
@@ -95,8 +103,11 @@ public class TurretBlock extends BaseEntityBlock {
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         if (defaultBlockState().is(TurretMod.HEAVY_TURRET.get())) {
             Level level = context.getLevel();
-            for (BlockPos cell : footprint(context.getClickedPos(), context.getHorizontalDirection())) {
-                if (!level.getBlockState(cell).canBeReplaced()) {
+            BlockPos at = context.getClickedPos();
+            boolean occupied = !level.getEntitiesOfClass(LivingEntity.class,
+                    new AABB(at).inflate(1, 0, 1).expandTowards(0, 2, 0)).isEmpty();
+            for (BlockPos cell : footprint(at, context.getHorizontalDirection())) {
+                if (occupied || !level.getBlockState(cell).canBeReplaced()) {
                     if (level.isClientSide && context.getPlayer() != null) {
                         context.getPlayer().displayClientMessage(
                                 Component.translatable("message.turretmod.no_room"), true);
@@ -140,7 +151,7 @@ public class TurretBlock extends BaseEntityBlock {
             turret.dropAmmo();
             if (state.is(TurretMod.HEAVY_TURRET.get())) {
                 // Clear every platform piece that belongs to this turret.
-                for (BlockPos cell : BlockPos.betweenClosed(pos.offset(-2, 0, -2), pos.offset(2, 0, 2))) {
+                for (BlockPos cell : BlockPos.betweenClosed(pos.offset(-2, 0, -2), pos.offset(2, 2, 2))) {
                     BlockState part = level.getBlockState(cell);
                     if (part.is(TurretMod.TURRET_PART.get()) && TurretPartBlock.core(cell, part).equals(pos)) {
                         level.removeBlock(cell, false);

@@ -3,6 +3,8 @@ package com.example.turretmod;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
@@ -31,6 +33,27 @@ public class TurretMod {
             DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, MODID);
     public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, MODID);
     public static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(Registries.SOUND_EVENT, MODID);
+
+    public static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(Registries.ENTITY_TYPE, MODID);
+
+    // Drop pod: has no item, it only arrives by beacon.
+    public static final DeferredBlock<DropPodBlock> DROP_POD = BLOCKS.registerBlock("drop_pod", DropPodBlock::new,
+            BlockBehaviour.Properties.of().strength(3.5F, 1200F).noLootTable().sound(SoundType.METAL)
+                    .noOcclusion().dynamicShape().pushReaction(PushReaction.BLOCK));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<DropPodBlockEntity>> DROP_POD_BE =
+            BLOCK_ENTITIES.register("drop_pod",
+                    () -> BlockEntityType.Builder.of(DropPodBlockEntity::new, DROP_POD.get()).build(null));
+    public static final DeferredItem<BeaconBallItem> BEACON_BALL = ITEMS.registerItem("beacon_ball", BeaconBallItem::new);
+    public static final DeferredHolder<EntityType<?>, EntityType<BeaconBall>> BEACON_BALL_ENTITY =
+            ENTITIES.register("beacon_ball", () -> EntityType.Builder.<BeaconBall>of(BeaconBall::new, MobCategory.MISC)
+                    .sized(0.25F, 0.25F).clientTrackingRange(6).updateInterval(2).build("beacon_ball"));
+
+    public static final DeferredHolder<SoundEvent, SoundEvent> POD_IMPACT = sound("pod_impact");
+    public static final DeferredHolder<SoundEvent, SoundEvent> POD_RISE = sound("pod_rise");
+    public static final DeferredHolder<SoundEvent, SoundEvent> POD_BUILD = sound("pod_build");
+    public static final DeferredHolder<SoundEvent, SoundEvent> POD_CHARGE = sound("pod_charge");
+    public static final DeferredHolder<SoundEvent, SoundEvent> POD_FIRE = sound("pod_fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> POD_STOP = sound("pod_stop");
 
     // High blast resistance so creepers don't instantly delete the turret block.
     public static final DeferredBlock<TurretBlock> TURRET = BLOCKS.registerBlock("minigun_turret", TurretBlock::new,
@@ -96,6 +119,7 @@ public class TurretMod {
         BLOCK_ENTITIES.register(modBus);
         MENUS.register(modBus);
         SOUNDS.register(modBus);
+        ENTITIES.register(modBus);
         modBus.addListener(this::addToTab);
         modBus.addListener(this::capabilities);
     }
@@ -108,6 +132,7 @@ public class TurretMod {
             event.accept(ROCKET.get());
             event.accept(TESLA_TURRET_ITEM.get());
             event.accept(HEAVY_TURRET_ITEM.get());
+            event.accept(BEACON_BALL.get());
             event.accept(RANGE_UPGRADE.get());
             event.accept(DAMAGE_UPGRADE.get());
             event.accept(ARMOR_UPGRADE.get());

@@ -33,6 +33,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -521,7 +522,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         HitResult hit = level.clip(new ClipContext(rocket.pos, next, ClipContext.Block.COLLIDER,
                 ClipContext.Fluid.NONE, CollisionContext.empty()));
         boolean hitWall = hit.getType() != HitResult.Type.MISS
-                && !BlockPos.containing(hit.getLocation()).equals(worldPosition);
+                && !(hit instanceof BlockHitResult block && isOwn(level, block.getBlockPos()));
         rocket.pos = hitWall ? hit.getLocation() : next;
         return hitWall || ++rocket.age > 80;
     }
@@ -561,11 +562,25 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         TargetMode group = TargetMode.of(mob);
         if (!mob.isAlive() || mob.isInvulnerable() || group == null || (modes & group.bit()) == 0) return false;
         if (start.distanceToSqr(end) > range() * range()) return false;
-        // The heavy turret looks past its own platform.
-        double skip = kind() == TurretKind.HEAVY ? Math.min(2.6, start.distanceTo(end) - 0.3) : 0.8;
-        Vec3 from = start.add(end.subtract(start).normalize().scale(skip));
-        return level.clip(new ClipContext(from, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE,
-                CollisionContext.empty())).getType() == HitResult.Type.MISS;
+        // Look along the line of sight, stepping through the turret's own hitbox.
+        Vec3 step = end.subtract(start).normalize().scale(0.35);
+        Vec3 from = start;
+        for (int i = 0; i < 24; i++) {
+            BlockHitResult hit = level.clip(new ClipContext(from, end, ClipContext.Block.COLLIDER,
+                    ClipContext.Fluid.NONE, CollisionContext.empty()));
+            if (hit.getType() == HitResult.Type.MISS) return true;
+            if (!isOwn(level, hit.getBlockPos())) return false;
+            from = hit.getLocation().add(step);
+            if (from.distanceToSqr(start) >= start.distanceToSqr(end)) return true;
+        }
+        return false;
+    }
+
+    /** True for this turret's own blocks. */
+    private boolean isOwn(Level level, BlockPos pos) {
+        if (pos.equals(worldPosition)) return true;
+        BlockState state = level.getBlockState(pos);
+        return state.is(TurretMod.TURRET_PART.get()) && TurretPartBlock.core(pos, state).equals(worldPosition);
     }
 
     private void shoot(ServerLevel level, Mob target) {
@@ -700,6 +715,14 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
             }
         }
 
+        if (firing && target != null && kind() == TurretKind.HEAVY) {
+            double rad = yaw * Mth.DEG_TO_RAD;
+            Vec3 ahead = target.getBoundingBox().getCenter().subtract(pivot()).normalize();
+            Vec3 side = new Vec3(Math.cos(rad), 0, -Math.sin(rad)).scale(clientTicks % 2 == 0 ? 1.19 : -1.19);
+            Vec3 at = pivot().add(side).add(ahead.scale(3.0));
+            level.addParticle(ParticleTypes.LARGE_SMOKE, at.x, at.y, at.z, ahead.x * 0.08, 0.02, ahead.z * 0.08);
+        }
+
         for (Iterator<Tracer> it = tracers.iterator(); it.hasNext(); ) {
             Tracer t = it.next();
             t.oldTravelled = t.travelled;
@@ -721,7 +744,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
             Vec3 next = c.pos.add(c.velocity);
             Vec3 world = pivot().add(next);
             BlockPos below = BlockPos.containing(world);
-            boolean onBlock = !below.equals(worldPosition)
+            boolean onBlock = !isOwn(level, below)
                     && !level.getBlockState(below).getCollisionShape(level, below).isEmpty();
             if (onBlock || next.y < -pivot().y + worldPosition.getY() - 1.5) {
                 double y = onBlock ? below.getY() + 1.03 - pivot().y : next.y;
