@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","pattern":["ISI","IFI","III"],"key":{"I":{"item":"minecraft:iron_ingot"},"S":{"item":"minecraft:iron_sword"},"F":{"item":"minecraft:furnace"}},"result":{"id":"turretmod:barracks","count":1}}
