@@ -14,7 +14,7 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
 public class TurretMenu extends AbstractContainerMenu {
-    public static final int AMMO_X = 9, AMMO_Y = 87, UPGRADE_X = 115, INV_Y = 140;
+    public static final int AMMO_X = 9, AMMO_Y = 105, UPGRADE_X = 115, INV_Y = 158;
 
     private final ContainerData data;
     private final ContainerLevelAccess access;
@@ -27,7 +27,7 @@ public class TurretMenu extends AbstractContainerMenu {
 
         boolean server = !player.level().isClientSide;
         this.turret = server && player.level().getBlockEntity(pos) instanceof TurretBlockEntity t ? t : null;
-        this.data = turret != null ? turret.data : new SimpleContainerData(5);
+        this.data = turret != null ? turret.data : new SimpleContainerData(6);
         IItemHandler ammo = turret != null ? turret.ammo : new ItemStackHandler(TurretBlockEntity.AMMO_SLOTS) {
             @Override
             public boolean isItemValid(int slot, ItemStack stack) {
@@ -69,11 +69,18 @@ public class TurretMenu extends AbstractContainerMenu {
     public int maxHealth() { return Math.max(1, data.get(3)); }
     public int upgradeLevel(int i) { return slots.get(TurretBlockEntity.AMMO_SLOTS + i).getItem().getCount(); }
     public TurretKind kind() { return TurretKind.values()[Math.floorMod(data.get(4), TurretKind.values().length)]; }
+    public Priority priority() { return Priority.values()[Math.floorMod(data.get(5), Priority.values().length)]; }
     public boolean targets(TargetMode mode) { return (data.get(2) & mode.bit()) != 0; }
 
     @Override
     public boolean clickMenuButton(Player player, int id) {
-        if (turret == null || id < 0 || id >= TargetMode.values().length) return false;
+        if (turret == null || id < 0) return false;
+        // Buttons 10 and up choose the target priority.
+        if (id >= 10 && id < 10 + Priority.values().length) {
+            turret.setPriority(Priority.values()[id - 10]);
+            return true;
+        }
+        if (id >= TargetMode.values().length) return false;
         turret.toggleMode(TargetMode.values()[id]);
         return true;
     }

@@ -2,7 +2,6 @@ package com.example.turretmod;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -234,6 +233,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
                 case 2 -> modes;
                 case 3 -> maxHealth();
                 case 4 -> kind().ordinal();
+                case 5 -> priority.ordinal();
                 default -> 0;
             };
         }
@@ -244,11 +244,12 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
 
         @Override
         public int getCount() {
-            return 5;
+            return 6;
         }
     };
 
     private int modes = TargetMode.HOSTILE.bit();
+    private Priority priority = Priority.CLOSEST;
     private int health = BASE_HEALTH;
     private int lastMaxHealth = BASE_HEALTH;
     public static Consumer<TurretBlockEntity> clientSounds = turret -> { }; // set on the client
@@ -353,19 +354,39 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         }
     }
 
-    /** The closest valid mob. Sticks with the current one unless another is clearly closer. */
+    /** Picks a mob by the chosen priority, sticking with the current one unless another is clearly better. */
     private Mob chooseTarget(ServerLevel level) {
         Mob current = level.getEntity(targetId) instanceof Mob mob && isValid(level, mob) ? mob : null;
-        if (current != null && level.getGameTime() % RETARGET_TICKS != 0) return current;
+        if (current != null) {
+            int every = priority == Priority.RANDOM ? 40 : RETARGET_TICKS;
+            if (level.getGameTime() % every != 0) return current;
+        }
 
-        Mob closest = level.getEntitiesOfClass(Mob.class, new AABB(worldPosition).inflate(range()),
-                        mob -> isValid(level, mob))
-                .stream()
-                .min(Comparator.comparingDouble(mob -> mob.distanceToSqr(pivot())))
-                .orElse(null);
-        if (current == null || closest == null) return closest;
-        double gain = Math.sqrt(current.distanceToSqr(pivot())) - Math.sqrt(closest.distanceToSqr(pivot()));
-        return gain > SWITCH_MARGIN ? closest : current;
+        List<Mob> found = level.getEntitiesOfClass(Mob.class, new AABB(worldPosition).inflate(range()),
+                mob -> isValid(level, mob));
+        if (found.isEmpty()) return null;
+        if (priority == Priority.RANDOM) return found.get(level.random.nextInt(found.size()));
+
+        Mob best = found.stream().min(Comparator.comparingDouble(this::score)).orElse(null);
+        if (current == null) return best;
+        // Only switch for a real improvement, so it does not twitch between similar mobs.
+        return score(current) - score(best) > SWITCH_MARGIN ? best : current;
+    }
+
+    /** Lower is better. Strength is measured in health. */
+    private double score(Mob mob) {
+        return switch (priority) {
+            case FURTHEST -> -Math.sqrt(mob.distanceToSqr(pivot()));
+            case WEAKEST -> mob.getHealth();
+            case STRONGEST -> -mob.getMaxHealth();
+            default -> Math.sqrt(mob.distanceToSqr(pivot()));
+        };
+    }
+
+    public void setPriority(Priority value) {
+        priority = value;
+        targetId = -1;
+        sync();
     }
 
     private void shooting(ServerLevel level) {
@@ -541,7 +562,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         if (!mob.isAlive() || mob.isInvulnerable() || group == null || (modes & group.bit()) == 0) return false;
         if (start.distanceToSqr(end) > range() * range()) return false;
         // The heavy turret looks past its own platform.
-        double skip = kind() == TurretKind.HEAVY ? Math.min(3.5, start.distanceTo(end) - 0.3) : 0.8;
+        double skip = kind() == TurretKind.HEAVY ? Math.min(2.6, start.distanceTo(end) - 0.3) : 0.8;
         Vec3 from = start.add(end.subtract(start).normalize().scale(skip));
         return level.clip(new ClipContext(from, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE,
                 CollisionContext.empty())).getType() == HitResult.Type.MISS;
@@ -577,7 +598,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
             // Players and other living targets take priority.
             if (!angry || !mob.isAlive() || mob.getTarget() != null) continue;
 
-            double reach = (kind() == TurretKind.HEAVY ? 3.2 : 1.4) + mob.getBbWidth() / 2;
+            double reach = (kind() == TurretKind.HEAVY ? 2.5 : 1.4) + mob.getBbWidth() / 2;
             if (mob.position().distanceToSqr(center.x, mob.getY(), center.z) <= reach * reach
                     && Math.abs(mob.getY() - worldPosition.getY()) < 2) {
                 if (hitTick) {
@@ -663,14 +684,14 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
             boolean heavy = kind() == TurretKind.HEAVY;
             double rad = yaw * Mth.DEG_TO_RAD;
             Vec3 left = new Vec3(Math.cos(rad), 0, -Math.sin(rad));
-            Vec3 muzzle = heavy ? left.scale(clientTicks % 2 == 0 ? 1.82 : -1.82) : Vec3.ZERO;
+            Vec3 muzzle = heavy ? left.scale(clientTicks % 2 == 0 ? 1.19 : -1.19) : Vec3.ZERO;
             Vec3 path = target.getBoundingBox().getCenter().subtract(pivot().add(muzzle));
-            if (heavy || clientTicks % 2 == 0) tracers.add(new Tracer(muzzle, path.normalize(), path.length(), heavy ? 2.9 : 1.1));
+            if (heavy || clientTicks % 2 == 0) tracers.add(new Tracer(muzzle, path.normalize(), path.length(), heavy ? 2.4 : 1.1));
 
             for (int i = 0; i < 2 && casings.size() < 200; i++) {
                 Vec3 side = heavy && i == 1 ? left : left.scale(-1);
                 Casing c = new Casing();
-                c.pos = c.oldPos = side.scale(heavy ? 2.2 : 0.24);
+                c.pos = c.oldPos = side.scale(heavy ? 1.55 : 0.24);
                 c.velocity = side.scale(0.09 + random.nextDouble() * 0.06).add(
                         (random.nextDouble() - 0.5) * 0.04, 0.08 + random.nextDouble() * 0.07,
                         (random.nextDouble() - 0.5) * 0.04);
@@ -716,18 +737,6 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
             if (++it.next().age >= Blast.LIFETIME) it.remove();
         }
 
-        // Dirt churns up while the tesla coil pushes out of the ground
-        if (kind() == TurretKind.TESLA && deploy > 12) {
-            BlockState ground = level.getBlockState(worldPosition.below());
-            if (!ground.isAir()) {
-                for (int i = 0; i < 3; i++) {
-                    level.addParticle(new BlockParticleOption(ParticleTypes.BLOCK, ground),
-                            worldPosition.getX() + random.nextDouble(), worldPosition.getY() + 0.1,
-                            worldPosition.getZ() + random.nextDouble(), 0, 0.15, 0);
-                }
-            }
-        }
-
         for (Iterator<Arc> it = arcs.iterator(); it.hasNext(); ) {
             if (++it.next().age >= Arc.LIFETIME) it.remove();
         }
@@ -771,6 +780,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
         tag.putInt("Modes", modes);
+        tag.putString("Priority", priority.name());
         tag.putInt("Health", health);
         tag.putInt("Rounds", rounds);
         tag.put("Ammo", ammo.serializeNBT(registries));
@@ -783,6 +793,9 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
         if (tag.contains("Modes")) modes = tag.getInt("Modes");
+        for (Priority value : Priority.values()) {
+            if (value.name().equals(tag.getString("Priority"))) priority = value;
+        }
         if (tag.contains("Upgrades")) upgrades.deserializeNBT(registries, tag.getCompound("Upgrades"));
         lastMaxHealth = maxHealth();
         if (tag.contains("Health")) health = tag.getInt("Health");

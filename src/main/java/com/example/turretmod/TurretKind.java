@@ -10,7 +10,7 @@ public enum TurretKind {
     MINIGUN(16, 1.5F, 0.5F, 25, 120, 2, 100, 0.95),
     ROCKET(24, 12F, 4F, 1, 120, 1, 100, 0.95),
     TESLA(10, 6F, 2F, 4, 120, 1, 100, 1.45),
-    HEAVY(24, 2.5F, 0.75F, 25, 120, 1, 300, 3.1);
+    HEAVY(24, 2.5F, 0.75F, 25, 120, 1, 300, 2.0);
 
     public final int range, roundsPerItem, deployTicks, fireInterval, baseHealth;
     public final double pivotHeight;

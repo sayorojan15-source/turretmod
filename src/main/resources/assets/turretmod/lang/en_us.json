@@ -44,5 +44,11 @@
  "block.turretmod.heavy_turret": "Goliath Heavy Gatling",
  "gui.turretmod.heavy_title": "SENTRY GOLIATH",
  "block.turretmod.turret_part": "Goliath Heavy Gatling",
- "message.turretmod.no_room": "Needs a clear 3x5 area"
+ "message.turretmod.no_room": "Needs a clear 3x3 area",
+ "gui.turretmod.priority": "TARGET PRIORITY",
+ "gui.turretmod.closest": "NEAR",
+ "gui.turretmod.furthest": "FAR",
+ "gui.turretmod.weakest": "WEAK",
+ "gui.turretmod.strongest": "TOUGH",
+ "gui.turretmod.random": "RAND"
 }

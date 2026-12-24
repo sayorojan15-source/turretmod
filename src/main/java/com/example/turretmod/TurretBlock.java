@@ -79,12 +79,12 @@ public class TurretBlock extends BaseEntityBlock {
         }
     }
 
-    /** The 3 wide, 5 long area around the heavy turret, not counting the centre. */
+    /** The 3 by 3 area around the heavy turret, not counting the centre. */
     private static List<BlockPos> footprint(BlockPos center, Direction forward) {
         List<BlockPos> cells = new ArrayList<>();
         Direction side = forward.getClockWise();
         for (int w = -1; w <= 1; w++) {
-            for (int l = -2; l <= 2; l++) {
+            for (int l = -1; l <= 1; l++) {
                 if (w != 0 || l != 0) cells.add(center.relative(side, w).relative(forward, l));
             }
         }
