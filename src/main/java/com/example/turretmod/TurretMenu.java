@@ -98,6 +98,7 @@ public class TurretMenu extends AbstractContainerMenu {
     public boolean stillValid(Player player) {
         return stillValid(access, player, TurretMod.TURRET.get())
                 || stillValid(access, player, TurretMod.ROCKET_TURRET.get())
-                || stillValid(access, player, TurretMod.TESLA_TURRET.get());
+                || stillValid(access, player, TurretMod.TESLA_TURRET.get())
+                || stillValid(access, player, TurretMod.HEAVY_TURRET.get());
     }
 }

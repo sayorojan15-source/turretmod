@@ -37,7 +37,9 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
     private static final ResourceLocation CERAMIC = texture("ceramic");
     private static final ResourceLocation CAMO = ResourceLocation.fromNamespaceAndPath(TurretMod.MODID, "textures/block/camo.png");
     private static final ResourceLocation HAZARD = ResourceLocation.fromNamespaceAndPath(TurretMod.MODID, "textures/block/hazard.png");
+    private static final ResourceLocation PIXEL = texture("pixel");
     private static final int FULL_BRIGHT = 0xF000F0;
+    private int tint = -1; // ARGB colour applied to boxes
 
     private static ResourceLocation texture(String name) {
         return ResourceLocation.fromNamespaceAndPath(TurretMod.MODID, "textures/entity/" + name + ".png");
@@ -53,7 +55,7 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
         float deploy = turret.deployProgress(partial);
         float yaw = Mth.rotLerp(partial, turret.oldYaw, turret.yaw);
         float pitch = Mth.lerp(partial, turret.oldPitch, turret.pitch);
-        Vec3 pivot = Vec3.atLowerCornerOf(turret.getBlockPos()).add(0.5, kind == TurretKind.TESLA ? 1.45 : 0.95, 0.5);
+        Vec3 pivot = Vec3.atLowerCornerOf(turret.getBlockPos()).add(0.5, kind.pivotHeight, 0.5);
 
         // Effects, positioned relative to the weapon's pivot
         pose.pushPose();
@@ -69,6 +71,11 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
         renderBase(deploy, pose, buffers, light, overlay);
         if (kind == TurretKind.TESLA) {
             renderTesla(turret, partial, deploy, pose, buffers, light, overlay);
+            return;
+        }
+
+        if (kind == TurretKind.HEAVY) {
+            renderHeavy(turret, partial, deploy, yaw, pitch, pose, buffers, light, overlay);
             return;
         }
 
@@ -97,6 +104,11 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
             pose.mulPose(Axis.ZP.rotationDegrees(-side * 90F * (1F - arms)));
             cube(ARMOR, -0.5F, 0, -1.8F, 1, 5, 3.6F, pose, buffers, light, overlay);
             cube(STEEL, -0.8F, 3.1F, -0.9F, 1.6F, 1.8F, 1.8F, pose, buffers, light, overlay);
+            pose.popPose();
+            pose.pushPose(); // diagonal brace
+            pose.translate(side * (arm + 1F) / 16F, -5.6F / 16F, -3.6F / 16F);
+            pose.mulPose(Axis.XP.rotationDegrees(38F + 52F * (1F - arms)));
+            cube(BODY, -0.6F, 0, -0.9F, 1.2F, 7, 1.8F, pose, buffers, light, overlay);
             pose.popPose();
         }
 
@@ -246,6 +258,82 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
         }
     }
 
+    /** Goliath: armoured hull with a gatling cannon on each side, ammo drums and a radar. */
+    private void renderHeavy(TurretBlockEntity turret, float partial, float deploy, float yaw, float pitch,
+                             PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+        float rise = bounce(deploy, 0.12F, 0.32F);
+        float guns = bounce(deploy, 0.38F, 0.56F);
+        float barrels = ease(deploy, 0.56F, 0.72F);
+        float spin = Mth.lerp(partial, turret.oldSpin, turret.spin) + ease(deploy, 0.8F, 1F) * 720F;
+        boolean flash = turret.isFiring() && turret.getLevel() != null && turret.getLevel().getGameTime() % 2 == 0;
+
+        pose.pushPose();
+        pose.translate(0.5, 1.2 - (1F - rise) * 9F / 16F, 0.5);
+        pose.mulPose(Axis.YP.rotationDegrees(yaw));
+        disc(DARK, 3.2F, -9.6F, 1.6F, pose, buffers, light, overlay);
+        disc(STEEL, 2.2F, -8, 3, pose, buffers, light, overlay);
+        pose.mulPose(Axis.XP.rotationDegrees(-pitch));
+
+        // Hull with sloped front plate and sensor eye
+        cube(BODY, -5, -5, -6, 10, 9, 11, pose, buffers, light, overlay);
+        cube(ARMOR, -4, -4, 5, 8, 7, 1.5F, pose, buffers, light, overlay);
+        cube(DARK, -3, -1, 6.5F, 6, 2, 0.5F, pose, buffers, light, overlay);
+        cube(LENS, -2.2F, -0.6F, 7, 1.2F, 1.2F, 0.3F, pose, buffers, FULL_BRIGHT, overlay);
+        cube(STEEL, -4, 4, -5, 8, 1, 8, pose, buffers, light, overlay);
+
+        // Ammo drums drop onto the back
+        if (deploy > 0.64F) {
+            float drop = (1F - bounce(deploy, 0.64F, 0.8F)) * 10F;
+            for (int side = -1; side <= 1; side += 2) {
+                cube(AMMO_BOX, side * 3.2F - 2.5F, -3 + drop, -10, 5, 5, 4, pose, buffers, light, overlay);
+                cube(STEEL, side * 3.2F - 1, -1.5F + drop, -10.5F, 2, 2, 0.5F, pose, buffers, light, overlay);
+            }
+        }
+        // Radar unfolds on top and keeps turning
+        if (deploy > 0.72F && turret.getLevel() != null) {
+            float up = bounce(deploy, 0.72F, 0.9F);
+            pose.pushPose();
+            pose.translate(0, 5F / 16F, -2F / 16F);
+            cube(DARK, -0.5F, 0, -0.5F, 1, 3 * up + 0.1F, 1, pose, buffers, light, overlay);
+            pose.mulPose(Axis.YP.rotationDegrees(((turret.getLevel().getGameTime() % 90) + partial) * 4F));
+            cube(STEEL, -3.5F, 3 * up, -0.4F, 7, 2.2F, 0.8F, pose, buffers, light, overlay);
+            cube(LENS, -0.4F, 3 * up + 2.2F, -0.4F, 0.8F, 0.8F, 0.8F, pose, buffers, FULL_BRIGHT, overlay);
+            pose.popPose();
+        }
+
+        // Cannons slide out of the hull sides
+        if (deploy > 0.36F) {
+            for (int side = -1; side <= 1; side += 2) {
+                pose.pushPose();
+                pose.translate(side * (4F + 7.2F * guns) / 16F, -1F / 16F, 0);
+                cube(STEEL, -side * 3 - 1.5F, -1, -2, 3, 2, 3, pose, buffers, light, overlay);
+                cube(ARMOR, -2.4F, -3, -6, 4.8F, 6, 10, pose, buffers, light, overlay);
+                cube(DARK, -1.8F, 3, -4, 3.6F, 0.8F, 6, pose, buffers, light, overlay);
+                cube(STEEL, -2.2F, -2.2F, 4, 4.4F, 4.4F, 1.2F, pose, buffers, light, overlay);
+                pose.translate(0, 0, -(1F - barrels) * 11F / 16F);
+                pose.pushPose();
+                pose.mulPose(Axis.ZP.rotationDegrees(side * spin));
+                cube(DARK, -0.6F, -0.6F, 5, 1.2F, 1.2F, 11, pose, buffers, light, overlay);
+                for (int i = 0; i < 6; i++) {
+                    pose.pushPose();
+                    pose.mulPose(Axis.ZP.rotationDegrees(i * 60F));
+                    cube(BARREL, -0.55F, 1, 5, 1.1F, 1.1F, 12, pose, buffers, light, overlay);
+                    cube(STEEL, -1.1F, 0.6F, 9, 2.2F, 1.8F, 0.8F, pose, buffers, light, overlay);
+                    cube(STEEL, -1.1F, 0.6F, 15, 2.2F, 1.8F, 0.8F, pose, buffers, light, overlay);
+                    pose.popPose();
+                }
+                pose.popPose();
+                if (flash) {
+                    cube(MUZZLE_FLASH, -4, 0, 16, 8, 0.02F, 8, pose, buffers, FULL_BRIGHT, overlay);
+                    cube(MUZZLE_FLASH, 0, -4, 16, 0.02F, 8, 8, pose, buffers, FULL_BRIGHT, overlay);
+                    cube(MUZZLE_FLASH, -3.5F, -3.5F, 17.5F, 7, 7, 0.02F, pose, buffers, FULL_BRIGHT, overlay);
+                }
+                pose.popPose();
+            }
+        }
+        pose.popPose();
+    }
+
     /** A box plus a copy turned 45 degrees, which reads as round. */
     private void disc(ResourceLocation texture, float half, float y, float height, PoseStack pose,
                       MultiBufferSource buffers, int light, int overlay) {
@@ -362,13 +450,14 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
             if (head >= t.length) continue;
             Vec3 d = t.direction;
             pose.pushPose();
+            pose.translate(t.offset.x, t.offset.y, t.offset.z);
             pose.mulPose(Axis.YP.rotationDegrees((float) (Mth.atan2(d.x, d.z) * Mth.RAD_TO_DEG)));
             pose.mulPose(Axis.XP.rotationDegrees((float) (-Mth.atan2(d.y, d.horizontalDistance()) * Mth.RAD_TO_DEG)));
             float z = (float) head * 16F;
-            cube(TRACER, -0.35F, -0.35F, z, 0.7F, 0.7F, 6, pose, buffers, FULL_BRIGHT, overlay);
+            cube(TRACER, -0.22F, -0.22F, z, 0.44F, 0.44F, 5, pose, buffers, FULL_BRIGHT, overlay);
             VertexConsumer glow = buffers.getBuffer(RenderType.lightning());
-            glowBox(glow, pose.last(), 0.85F, z - 1, 8, 255, 190, 40, 150);
-            glowBox(glow, pose.last(), 1.7F, z - 2, 10, 255, 110, 10, 60);
+            glowBox(glow, pose.last(), 0.5F, z - 0.5F, 6, 255, 190, 40, 140);
+            glowBox(glow, pose.last(), 1.0F, z - 1, 7, 255, 110, 10, 50);
             pose.popPose();
         }
     }
@@ -393,92 +482,86 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
         }
     }
 
-    /** Custom explosion: flash, fireball, shockwave ring, sparks and rising smoke. */
+    /** Blocky explosion: square fire, smoke, shockwave and debris, all made of little cubes. */
     private void renderBlasts(TurretBlockEntity turret, float partial, Vec3 pivot, PoseStack pose,
                               MultiBufferSource buffers, int overlay) {
         for (TurretBlockEntity.Blast blast : turret.blasts) {
             float age = blast.age + partial;
-            float life = Math.min(1F, age / TurretBlockEntity.Blast.LIFETIME);
             RandomSource random = RandomSource.create(blast.seed); // same pieces every frame
             pose.pushPose();
             pose.translate(blast.pos.x - pivot.x, blast.pos.y - pivot.y, blast.pos.z - pivot.z);
 
-            // Dark smoke that swells, rises and fades
-            for (int i = 0; i < 12; i++) {
+            // White flash
+            if (age < 3F) {
+                voxel(0, 0, 0, 30 - age * 6, 0xFFFFFFE8, FULL_BRIGHT, pose, buffers, overlay);
+            }
+            // Fireball: white, then yellow, orange and red as it cools
+            for (int i = 0; i < 48; i++) {
                 Vec3 d = randomDirection(random);
-                float grow = 1 - (1 - life) * (1 - life);
-                float alpha = Mth.clamp((age - 3) / 5F, 0, 1) * (1 - life);
-                puff(BLAST_SMOKE, d.x * 1.9 * grow, d.y * 0.9 * grow + life * 1.8, d.z * 1.9 * grow,
-                        0.5F + grow * 0.8F, (int) (alpha * 230), pose, buffers, 0xA000A0, overlay);
+                double reach = 0.5 + random.nextDouble() * 1.8;
+                float size = 4 + random.nextInt(5);
+                float life = 9 + random.nextInt(9);
+                if (age >= life) continue;
+                float t = age / life;
+                double grow = reach * (1 - (1 - t) * (1 - t) * (1 - t));
+                float heat = t + (float) reach * 0.12F;
+                int color = heat < 0.25F ? 0xFFFFFFD0 : heat < 0.5F ? 0xFFFFD83C
+                        : heat < 0.75F ? 0xFFFF8214 : 0xFFC83210;
+                voxel(d.x * grow, d.y * grow, d.z * grow, size * (1 - t * t), color, FULL_BRIGHT,
+                        pose, buffers, overlay);
             }
-            // Fireball, with a big white-hot flash in the first moments
-            float fire = Math.min(1F, age / 14F);
-            if (fire < 1F) {
-                float grow = 1 - (1 - fire) * (1 - fire) * (1 - fire);
-                int alpha = (int) (255 * (1 - fire * fire));
-                for (int i = 0; i < 9; i++) {
-                    Vec3 d = randomDirection(random);
-                    puff(FIREBALL, d.x * 1.5 * grow, d.y * 1.2 * grow, d.z * 1.5 * grow,
-                            0.4F + grow * 0.9F, alpha, pose, buffers, FULL_BRIGHT, overlay);
+            // Smoke blocks that drift up and shrink away
+            for (int i = 0; i < 34; i++) {
+                Vec3 d = randomDirection(random);
+                double reach = 0.6 + random.nextDouble() * 1.4;
+                float size = 3 + random.nextInt(5);
+                float start = 3 + random.nextInt(6), end = 22 + random.nextInt(12);
+                int shade = 45 + random.nextInt(4) * 28;
+                if (age < start || age >= end) continue;
+                float t = (age - start) / (end - start);
+                double grow = reach * (1 - (1 - t) * (1 - t));
+                voxel(d.x * grow, d.y * grow * 0.7 + t * t * 1.6, d.z * grow,
+                        size * Math.min(1F, (1 - t) * 1.8F), 0xFF000000 | shade * 0x010101, 0xC000C0,
+                        pose, buffers, overlay);
+            }
+            // Square shockwave ring racing outward
+            if (age < 10F) {
+                double radius = 0.5 + age * 0.38;
+                for (int i = 0; i < 40; i++) {
+                    float a = i * (float) (Math.PI * 2) / 40;
+                    voxel(Mth.cos(a) * radius, -0.2, Mth.sin(a) * radius, 3.5F * (1 - age / 10F),
+                            i % 2 == 0 ? 0xFFFFFFFF : 0xFFFFC060, FULL_BRIGHT, pose, buffers, overlay);
                 }
             }
-            if (age < 4F) {
-                puff(FIREBALL, 0, 0, 0, 2.8F - age * 0.3F, 255, pose, buffers, FULL_BRIGHT, overlay);
-            }
-
-            VertexConsumer glow = buffers.getBuffer(RenderType.lightning());
-            // Shockwave ring
-            if (age < 9F) {
-                float outer = 0.4F + age * 0.5F, inner = outer * 0.82F;
-                int alpha = (int) (170 * (1 - age / 9F));
-                PoseStack.Pose p = pose.last();
-                for (int i = 0; i < 32; i++) {
-                    float a = i * (float) (Math.PI * 2) / 32, b = (i + 1) * (float) (Math.PI * 2) / 32;
-                    float[][] c = {{Mth.cos(a) * inner, Mth.sin(a) * inner}, {Mth.cos(a) * outer, Mth.sin(a) * outer},
-                            {Mth.cos(b) * outer, Mth.sin(b) * outer}, {Mth.cos(b) * inner, Mth.sin(b) * inner}};
-                    // Drawn in both windings so it shows from above and below.
-                    for (int k : new int[]{0, 1, 2, 3, 3, 2, 1, 0}) {
-                        glow.addVertex(p, c[k][0], 0, c[k][1]).setColor(255, 190, 90, alpha);
-                    }
-                }
-            }
-            // Burning shrapnel
-            if (age < 16F) {
-                for (int i = 0; i < 26; i++) {
-                    Vec3 d = randomDirection(random);
-                    double speed = 0.2 + random.nextDouble() * 0.25;
-                    double travel = speed * age;
-                    pose.pushPose();
-                    pose.translate(d.x * travel, d.y * travel - 0.008 * age * age, d.z * travel);
-                    pose.mulPose(Axis.YP.rotationDegrees((float) (Mth.atan2(d.x, d.z) * Mth.RAD_TO_DEG)));
-                    pose.mulPose(Axis.XP.rotationDegrees((float) (-Mth.atan2(d.y, d.horizontalDistance()) * Mth.RAD_TO_DEG)));
-                    glowBox(glow, pose.last(), 0.45F, -3, 6, 255, 160, 40, (int) (255 * (1 - age / 16F)));
-                    pose.popPose();
-                }
+            // Flying embers and rubble, pulled down by gravity
+            for (int i = 0; i < 30; i++) {
+                Vec3 d = randomDirection(random);
+                double speed = 0.16 + random.nextDouble() * 0.24;
+                boolean ember = i % 2 == 0;
+                if (age >= (ember ? 18 : 26)) continue;
+                double x = d.x * speed * age, z = d.z * speed * age;
+                double y = (Math.abs(d.y) * speed + 0.15) * age - 0.02 * age * age;
+                voxel(x, y, z, ember ? 1.6F : 2.6F, ember ? 0xFFFFAA28 : 0xFF4A3426,
+                        ember ? FULL_BRIGHT : 0xC000C0, pose, buffers, overlay);
             }
             pose.popPose();
         }
     }
 
-    private static Vec3 randomDirection(RandomSource random) {
-        return new Vec3(random.nextDouble() - 0.5, random.nextDouble() - 0.3, random.nextDouble() - 0.5).normalize();
+    /** One coloured cube. Position is in blocks (snapped to the pixel grid), size in pixels. */
+    private void voxel(double x, double y, double z, float size, int argb, int light, PoseStack pose,
+                       MultiBufferSource buffers, int overlay) {
+        if (size < 0.3F) return;
+        pose.pushPose();
+        pose.translate(Math.round(x * 16) / 16.0, Math.round(y * 16) / 16.0, Math.round(z * 16) / 16.0);
+        tint = argb;
+        cube(PIXEL, -size / 2, -size / 2, -size / 2, size, size, size, pose, buffers, light, overlay);
+        tint = -1;
+        pose.popPose();
     }
 
-    /** A soft sprite that always faces the camera. */
-    private void puff(ResourceLocation texture, double x, double y, double z, float radius, int alpha,
-                      PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
-        if (alpha <= 2) return;
-        pose.pushPose();
-        pose.translate(x, y, z);
-        pose.mulPose(Minecraft.getInstance().gameRenderer.getMainCamera().rotation());
-        VertexConsumer out = buffers.getBuffer(RenderType.entityTranslucentEmissive(texture));
-        PoseStack.Pose p = pose.last();
-        float[][] corners = {{-1, -1, 0, 1}, {1, -1, 1, 1}, {1, 1, 1, 0}, {-1, 1, 0, 0}};
-        for (float[] c : corners) {
-            out.addVertex(p, c[0] * radius, c[1] * radius, 0).setColor(255, 255, 255, alpha).setUv(c[2], c[3])
-                    .setOverlay(overlay).setLight(light).setNormal(p, 0, 1, 0);
-        }
-        pose.popPose();
+    private static Vec3 randomDirection(RandomSource random) {
+        return new Vec3(random.nextDouble() - 0.5, random.nextDouble() - 0.3, random.nextDouble() - 0.5).normalize();
     }
 
     /** An additive box, so overlapping layers brighten like a glow. */
@@ -505,26 +588,35 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
         float x0 = x / 16F, y0 = y / 16F, z0 = z / 16F;
         float x1 = (x + w) / 16F, y1 = (y + h) / 16F, z1 = (z + d) / 16F;
 
-        face(out, p, light, overlay, 0, 0, -1, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0);
-        face(out, p, light, overlay, 0, 0, 1, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1);
-        face(out, p, light, overlay, -1, 0, 0, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0);
-        face(out, p, light, overlay, 1, 0, 0, x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1);
-        face(out, p, light, overlay, 0, -1, 0, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1);
-        face(out, p, light, overlay, 0, 1, 0, x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0);
+        // Glowing effects stretch the whole texture; solid parts keep Minecraft's pixel size.
+        boolean fit = light == FULL_BRIGHT;
+        float uw = fit ? 1 : Math.max(1, w) / 16F, uh = fit ? 1 : Math.max(1, h) / 16F;
+        float ud = fit ? 1 : Math.max(1, d) / 16F;
+        uw = Math.min(1, uw);
+        uh = Math.min(1, uh);
+        ud = Math.min(1, ud);
+
+        face(out, p, light, overlay, uw, uh, 0, 0, -1, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0);
+        face(out, p, light, overlay, uw, uh, 0, 0, 1, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1);
+        face(out, p, light, overlay, ud, uh, -1, 0, 0, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0);
+        face(out, p, light, overlay, ud, uh, 1, 0, 0, x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1);
+        face(out, p, light, overlay, uw, ud, 0, -1, 0, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1);
+        face(out, p, light, overlay, uw, ud, 0, 1, 0, x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0);
     }
 
-    private void face(VertexConsumer out, PoseStack.Pose p, int light, int overlay, float nx, float ny, float nz,
+    private void face(VertexConsumer out, PoseStack.Pose p, int light, int overlay, float u, float v,
+                      float nx, float ny, float nz,
                       float ax, float ay, float az, float bx, float by, float bz,
                       float cx, float cy, float cz, float dx, float dy, float dz) {
-        vertex(out, p, light, overlay, nx, ny, nz, ax, ay, az, 0, 1);
-        vertex(out, p, light, overlay, nx, ny, nz, bx, by, bz, 1, 1);
-        vertex(out, p, light, overlay, nx, ny, nz, cx, cy, cz, 1, 0);
+        vertex(out, p, light, overlay, nx, ny, nz, ax, ay, az, 0, v);
+        vertex(out, p, light, overlay, nx, ny, nz, bx, by, bz, u, v);
+        vertex(out, p, light, overlay, nx, ny, nz, cx, cy, cz, u, 0);
         vertex(out, p, light, overlay, nx, ny, nz, dx, dy, dz, 0, 0);
     }
 
     private void vertex(VertexConsumer out, PoseStack.Pose p, int light, int overlay, float nx, float ny, float nz,
                         float x, float y, float z, float u, float v) {
-        out.addVertex(p, x, y, z).setColor(-1).setUv(u, v).setOverlay(overlay).setLight(light)
+        out.addVertex(p, x, y, z).setColor(tint).setUv(u, v).setOverlay(overlay).setLight(light)
                 .setNormal(p, nx, ny, nz);
     }
 

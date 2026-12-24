@@ -1,0 +1,1 @@
+{"type": "minecraft:crafting_shaped", "category": "redstone", "pattern": ["III", "MDM", "BBB"], "key": {"I": {"item": "minecraft:iron_ingot"}, "M": {"item": "turretmod:minigun_turret"}, "D": {"item": "minecraft:diamond_block"}, "B": {"item": "minecraft:iron_block"}}, "result": {"id": "turretmod:heavy_turret", "count": 1}}

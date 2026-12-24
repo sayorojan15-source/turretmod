@@ -40,5 +40,7 @@
  "subtitles.turretmod.deploy_rocket": "Turret deploys",
  "subtitles.turretmod.deploy_tesla": "Turret deploys",
  "subtitles.turretmod.tesla_zap": "Tesla coil zaps",
- "subtitles.turretmod.tesla_charge": "Tesla coil charges"
+ "subtitles.turretmod.tesla_charge": "Tesla coil charges",
+ "block.turretmod.heavy_turret": "Goliath Heavy Gatling",
+ "gui.turretmod.heavy_title": "SENTRY GOLIATH"
 }

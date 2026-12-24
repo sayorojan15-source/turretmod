@@ -55,7 +55,6 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
     public static final int AMMO_SLOTS = 4;
     private static final double AGGRO_RANGE = 10.0;
     private static final double KNOCKBACK = 0.12;
-    private static final int FIRE_INTERVAL = 2;
     private static final int RETARGET_TICKS = 3;   // how often it looks for a closer mob
     private static final double SWITCH_MARGIN = 1.0; // how much closer (blocks) before it switches
     private static final int ROCKET_LOCK_TICKS = 20, ROCKET_RELOAD_TICKS = 40;
@@ -88,11 +87,12 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
 
     /** A visible bullet. Client only. */
     public static class Tracer {
-        public final Vec3 direction;
+        public final Vec3 offset, direction; // offset from the pivot to the muzzle
         public final double length;
         public double travelled, oldTravelled;
 
-        Tracer(Vec3 direction, double length) {
+        Tracer(Vec3 offset, Vec3 direction, double length) {
+            this.offset = offset;
             this.direction = direction;
             this.length = length;
         }
@@ -146,10 +146,11 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
     public void startDeploy(float yawDegrees) {
         deploy = kind().deployTicks;
         facing = yawDegrees;
+        health = lastMaxHealth = maxHealth(); // full health for this turret type
         yaw = oldYaw = yawDegrees;
         if (level instanceof ServerLevel server) {
             play(server, switch (kind()) {
-                case MINIGUN -> TurretMod.DEPLOY_MINIGUN.get();
+                case MINIGUN, HEAVY -> TurretMod.DEPLOY_MINIGUN.get();
                 case ROCKET -> TurretMod.DEPLOY_ROCKET.get();
                 case TESLA -> TurretMod.DEPLOY_TESLA.get();
             }, 1.0F);
@@ -218,7 +219,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     public int maxHealth() {
-        return BASE_HEALTH + level(2) * HEALTH_PER_LEVEL;
+        return kind().baseHealth + level(2) * HEALTH_PER_LEVEL;
     }
 
     // Values shown in the menu
@@ -272,6 +273,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
             case MINIGUN -> "gui.turretmod.title";
             case ROCKET -> "gui.turretmod.rocket_title";
             case TESLA -> "gui.turretmod.tesla_title";
+            case HEAVY -> "gui.turretmod.heavy_title";
         });
     }
 
@@ -335,7 +337,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     private Vec3 pivot() {
-        return Vec3.atLowerCornerOf(worldPosition).add(0.5, kind() == TurretKind.TESLA ? 1.45 : 0.95, 0.5);
+        return Vec3.atLowerCornerOf(worldPosition).add(0.5, kind().pivotHeight, 0.5);
     }
 
     public static void tick(Level level, BlockPos pos, BlockState state, TurretBlockEntity turret) {
@@ -394,7 +396,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
             firing = false;
             if (spinTicks >= SPIN_UP_TICKS && totalRounds() > 0) {
                 firing = true;
-                if (spinTicks % FIRE_INTERVAL == 0 && useRound()) {
+                if (spinTicks % kind().fireInterval == 0 && useRound()) {
                     shoot(level, target);
                 }
             }
@@ -652,17 +654,19 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         clientTicks++;
         RandomSource random = level.random;
 
-        // Bullets: one visible round for every shot fired (10 a second).
+        // Bullets and casings. The heavy turret has a gun on each side and alternates between them.
         if (firing && target != null) {
-            Vec3 path = target.getBoundingBox().getCenter().subtract(pivot());
-            if (clientTicks % 2 == 0) tracers.add(new Tracer(path.normalize(), path.length()));
-
-            // Casings leave the ejection port on the gun's right side.
+            boolean heavy = kind() == TurretKind.HEAVY;
             double rad = yaw * Mth.DEG_TO_RAD;
-            Vec3 side = new Vec3(-Math.cos(rad), 0, Math.sin(rad));
-            for (int i = 0; i < 2 && casings.size() < 160; i++) {
+            Vec3 left = new Vec3(Math.cos(rad), 0, -Math.sin(rad));
+            Vec3 muzzle = heavy ? left.scale(clientTicks % 2 == 0 ? 0.7 : -0.7) : Vec3.ZERO;
+            Vec3 path = target.getBoundingBox().getCenter().subtract(pivot().add(muzzle));
+            if (heavy || clientTicks % 2 == 0) tracers.add(new Tracer(muzzle, path.normalize(), path.length()));
+
+            for (int i = 0; i < 2 && casings.size() < 200; i++) {
+                Vec3 side = heavy && i == 1 ? left : left.scale(-1);
                 Casing c = new Casing();
-                c.pos = c.oldPos = side.scale(0.24);
+                c.pos = c.oldPos = side.scale(heavy ? 0.85 : 0.24);
                 c.velocity = side.scale(0.09 + random.nextDouble() * 0.06).add(
                         (random.nextDouble() - 0.5) * 0.04, 0.08 + random.nextDouble() * 0.07,
                         (random.nextDouble() - 0.5) * 0.04);

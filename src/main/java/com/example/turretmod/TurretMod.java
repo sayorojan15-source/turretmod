@@ -46,6 +46,10 @@ public class TurretMod {
             BlockBehaviour.Properties.of().strength(3.5F, 1200F).requiresCorrectToolForDrops()
                     .sound(SoundType.METAL).noOcclusion());
     public static final DeferredItem<?> TESLA_TURRET_ITEM = ITEMS.registerSimpleBlockItem(TESLA_TURRET);
+    public static final DeferredBlock<TurretBlock> HEAVY_TURRET = BLOCKS.registerBlock("heavy_turret", TurretBlock::new,
+            BlockBehaviour.Properties.of().strength(4F, 1200F).requiresCorrectToolForDrops()
+                    .sound(SoundType.METAL).noOcclusion());
+    public static final DeferredItem<?> HEAVY_TURRET_ITEM = ITEMS.registerSimpleBlockItem(HEAVY_TURRET);
     public static final DeferredItem<Item> AMMO = ITEMS.registerSimpleItem("minigun_ammo");
     public static final DeferredItem<Item> RANGE_UPGRADE = ITEMS.registerSimpleItem("range_upgrade");
     public static final DeferredItem<Item> DAMAGE_UPGRADE = ITEMS.registerSimpleItem("damage_upgrade");
@@ -53,7 +57,7 @@ public class TurretMod {
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TurretBlockEntity>> TURRET_BE =
             BLOCK_ENTITIES.register("minigun_turret",
-                    () -> BlockEntityType.Builder.of(TurretBlockEntity::new, TURRET.get(), ROCKET_TURRET.get(), TESLA_TURRET.get()).build(null));
+                    () -> BlockEntityType.Builder.of(TurretBlockEntity::new, TURRET.get(), ROCKET_TURRET.get(), TESLA_TURRET.get(), HEAVY_TURRET.get()).build(null));
 
     public static final DeferredHolder<MenuType<?>, MenuType<TurretMenu>> TURRET_MENU =
             MENUS.register("minigun_turret",
@@ -99,6 +103,7 @@ public class TurretMod {
             event.accept(ROCKET_TURRET_ITEM.get());
             event.accept(ROCKET.get());
             event.accept(TESLA_TURRET_ITEM.get());
+            event.accept(HEAVY_TURRET_ITEM.get());
             event.accept(RANGE_UPGRADE.get());
             event.accept(DAMAGE_UPGRADE.get());
             event.accept(ARMOR_UPGRADE.get());
