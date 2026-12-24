@@ -1,0 +1,1 @@
+{"type": "minecraft:crafting_shaped", "category": "redstone", "pattern": ["CLC", "CRC", "BBB"], "key": {"C": {"item": "minecraft:copper_ingot"}, "L": {"item": "minecraft:lightning_rod"}, "R": {"item": "minecraft:redstone_block"}, "B": {"item": "minecraft:iron_block"}}, "result": {"id": "turretmod:tesla_turret", "count": 1}}

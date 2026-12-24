@@ -33,5 +33,12 @@
  "gui.turretmod.rocket_title": "SENTRY RPG-7",
  "subtitles.turretmod.rocket_launch": "Rocket launches",
  "subtitles.turretmod.rocket_lock": "Target lock",
- "subtitles.turretmod.rocket_explode": "Rocket explodes"
+ "subtitles.turretmod.rocket_explode": "Rocket explodes",
+ "block.turretmod.tesla_turret": "Tesla Coil Turret",
+ "gui.turretmod.tesla_title": "SENTRY TESLA",
+ "subtitles.turretmod.deploy_minigun": "Turret deploys",
+ "subtitles.turretmod.deploy_rocket": "Turret deploys",
+ "subtitles.turretmod.deploy_tesla": "Turret deploys",
+ "subtitles.turretmod.tesla_zap": "Tesla coil zaps",
+ "subtitles.turretmod.tesla_charge": "Tesla coil charges"
 }

@@ -17,6 +17,8 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.MenuProvider;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -48,18 +50,17 @@ import java.util.function.Consumer;
 public class TurretBlockEntity extends BlockEntity implements MenuProvider {
     // Tuning values
     public static final int BASE_HEALTH = 100, HEALTH_PER_LEVEL = 50;
-    public static final int BASE_RANGE = 16, RANGE_PER_LEVEL = 4;
-    public static final float BASE_DAMAGE = 1.5F, DAMAGE_PER_LEVEL = 0.5F;
+    public static final int RANGE_PER_LEVEL = 4;
     public static final int UPGRADE_SLOTS = 3, MAX_LEVEL = 3; // slots: range, damage, armor
     public static final int AMMO_SLOTS = 4;
-    private static final int ROUNDS_PER_BELT = 25;
     private static final double AGGRO_RANGE = 10.0;
     private static final double KNOCKBACK = 0.12;
     private static final int FIRE_INTERVAL = 2;
     private static final int RETARGET_TICKS = 3;   // how often it looks for a closer mob
     private static final double SWITCH_MARGIN = 1.0; // how much closer (blocks) before it switches
-    private static final int ROCKET_RANGE = 24, ROCKET_LOCK_TICKS = 20, ROCKET_RELOAD_TICKS = 30;
-    private static final float ROCKET_DAMAGE = 12F, ROCKET_DAMAGE_PER_LEVEL = 4F;
+    private static final int ROCKET_LOCK_TICKS = 20, ROCKET_RELOAD_TICKS = 40;
+    private static final int TESLA_CHARGE_TICKS = 12, TESLA_RELOAD_TICKS = 24, TESLA_MAX_HITS = 4;
+    private static final double TESLA_JUMP = 4.5;
     private static final double ROCKET_SPEED = 0.9, BLAST_RADIUS = 3.0;
 
     /** A rocket in flight. The server uses it for damage, the client for drawing. */
@@ -119,32 +120,56 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
     private int seenShots = -1;
     private int clientTicks;
 
-    public boolean isRocket() {
-        return getBlockState().is(TurretMod.ROCKET_TURRET.get());
+    /** A lightning strike being drawn: the coil, then each mob it jumped to. Client only. */
+    public static class Arc {
+        public static final int LIFETIME = 7;
+        public final List<Vec3> points;
+        public final long seed;
+        public int age;
+
+        Arc(List<Vec3> points, long seed) {
+            this.points = points;
+            this.seed = seed;
+        }
     }
 
-    public static Item ammoItem(boolean rocket) {
-        return rocket ? TurretMod.ROCKET.get() : TurretMod.AMMO.get();
+    public final List<Arc> arcs = new ArrayList<>();
+    private int[] chain = new int[0]; // mobs hit by the last tesla strike
+    private int deploy;               // ticks left in the set-up animation
+    private float facing;
+
+    public TurretKind kind() {
+        return TurretKind.of(getBlockState());
     }
 
-    public static int baseRange(boolean rocket) {
-        return rocket ? ROCKET_RANGE : BASE_RANGE;
+    /** Called when the turret is placed. */
+    public void startDeploy(float yawDegrees) {
+        deploy = kind().deployTicks;
+        facing = yawDegrees;
+        yaw = oldYaw = yawDegrees;
+        if (level instanceof ServerLevel server) {
+            play(server, switch (kind()) {
+                case MINIGUN -> TurretMod.DEPLOY_MINIGUN.get();
+                case ROCKET -> TurretMod.DEPLOY_ROCKET.get();
+                case TESLA -> TurretMod.DEPLOY_TESLA.get();
+            }, 1.0F);
+            sync();
+        }
     }
 
-    public static float damageFor(boolean rocket, int level) {
-        return rocket ? ROCKET_DAMAGE + level * ROCKET_DAMAGE_PER_LEVEL : BASE_DAMAGE + level * DAMAGE_PER_LEVEL;
+    /** 0 when just placed, 1 when fully set up. */
+    public float deployProgress(float partial) {
+        if (deploy <= 0) return 1F;
+        return Mth.clamp(1F - (deploy - partial) / kind().deployTicks, 0F, 1F);
     }
 
-    private int roundsPerItem() {
-        return isRocket() ? 1 : ROUNDS_PER_BELT;
-    }
     private static final int SPIN_UP_TICKS = 26; // matches the spin-up sound
     private static final int SPIN_HOLD = 5;      // bridges the gap between one target and the next
 
     public final ItemStackHandler ammo = new ItemStackHandler(AMMO_SLOTS) {
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
-            return stack.is(ammoItem(isRocket()));
+            return stack.is(kind().ammo());
         }
 
         @Override
@@ -189,7 +214,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     private double range() {
-        return baseRange(isRocket()) + level(0) * RANGE_PER_LEVEL;
+        return kind().range + level(0) * RANGE_PER_LEVEL;
     }
 
     public int maxHealth() {
@@ -205,7 +230,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
                 case 1 -> totalRounds();
                 case 2 -> modes;
                 case 3 -> maxHealth();
-                case 4 -> isRocket() ? 1 : 0;
+                case 4 -> kind().ordinal();
                 default -> 0;
             };
         }
@@ -243,7 +268,11 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
 
     @Override
     public Component getDisplayName() {
-        return Component.translatable(isRocket() ? "gui.turretmod.rocket_title" : "gui.turretmod.title");
+        return Component.translatable(switch (kind()) {
+            case MINIGUN -> "gui.turretmod.title";
+            case ROCKET -> "gui.turretmod.rocket_title";
+            case TESLA -> "gui.turretmod.tesla_title";
+        });
     }
 
     @Override
@@ -285,7 +314,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
     private int totalRounds() {
         int total = rounds;
         for (int i = 0; i < ammo.getSlots(); i++) {
-            total += ammo.getStackInSlot(i).getCount() * roundsPerItem();
+            total += ammo.getStackInSlot(i).getCount() * kind().roundsPerItem;
         }
         return total;
     }
@@ -294,7 +323,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         if (rounds <= 0) {
             for (int i = 0; i < ammo.getSlots(); i++) {
                 if (!ammo.extractItem(i, 1, false).isEmpty()) {
-                    rounds = roundsPerItem();
+                    rounds = kind().roundsPerItem;
                     break;
                 }
             }
@@ -306,7 +335,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     private Vec3 pivot() {
-        return Vec3.atLowerCornerOf(worldPosition).add(0.5, 0.95, 0.5);
+        return Vec3.atLowerCornerOf(worldPosition).add(0.5, kind() == TurretKind.TESLA ? 1.45 : 0.95, 0.5);
     }
 
     public static void tick(Level level, BlockPos pos, BlockState state, TurretBlockEntity turret) {
@@ -336,12 +365,20 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     private void shooting(ServerLevel level) {
+        if (deploy > 0) {
+            if (--deploy == 0) setChanged();
+            return;
+        }
         // A redstone signal switches the turret off.
         boolean active = !level.hasNeighborSignal(worldPosition) && totalRounds() > 0;
         Mob target = active ? chooseTarget(level) : null;
 
-        if (isRocket()) {
+        if (kind() == TurretKind.ROCKET) {
             rocketControl(level, target);
+            return;
+        }
+        if (kind() == TurretKind.TESLA) {
+            teslaControl(level, target);
             return;
         }
 
@@ -394,6 +431,49 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         }
     }
 
+    private void teslaControl(ServerLevel level, Mob target) {
+        if (reload > 0) reload--;
+        int id = target == null ? -1 : target.getId();
+        if (id != targetId) {
+            if (targetId == -1) {
+                spinTicks = 0;
+                play(level, TurretMod.TESLA_CHARGE.get(), 1.0F);
+            }
+            targetId = id;
+            sync();
+        }
+        if (target == null || ++spinTicks < TESLA_CHARGE_TICKS || reload > 0 || !useRound()) return;
+        reload = TESLA_RELOAD_TICKS;
+
+        // Hit the target, then jump to the nearest mob that has not been hit yet.
+        List<Mob> hit = new ArrayList<>();
+        Mob next = target;
+        while (next != null && hit.size() < TESLA_MAX_HITS) {
+            hit.add(next);
+            Mob from = next;
+            next = level.getEntitiesOfClass(Mob.class, from.getBoundingBox().inflate(TESLA_JUMP),
+                            mob -> !hit.contains(mob) && isValid(level, mob))
+                    .stream()
+                    .min(Comparator.comparingDouble(mob -> mob.distanceToSqr(from)))
+                    .orElse(null);
+        }
+        chain = hit.stream().mapToInt(Entity::getId).toArray();
+
+        float damage = kind().damage(level(1));
+        for (Mob mob : hit) {
+            Vec3 at = mob.getBoundingBox().getCenter();
+            provoked.add(mob.getUUID());
+            mob.invulnerableTime = 0;
+            mob.hurt(level.damageSources().generic(), damage);
+            mob.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 30, 2));
+            level.sendParticles(ParticleTypes.ELECTRIC_SPARK, at.x, at.y, at.z, 14, 0.3, 0.4, 0.3, 0.1);
+            damage *= 0.75F;
+        }
+        play(level, TurretMod.TESLA_ZAP.get(), 0.95F + level.random.nextFloat() * 0.1F);
+        shots++;
+        sync();
+    }
+
     private Rocket newRocket(Entity target) {
         Vec3 aim = target.getBoundingBox().getCenter();
         Vec3 dir = aim.subtract(pivot()).normalize();
@@ -435,7 +515,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
     private void explode(ServerLevel level, Vec3 at) {
         level.playSound(null, at.x, at.y, at.z, TurretMod.ROCKET_EXPLODE.get(), SoundSource.BLOCKS, 3.0F,
                 0.95F + level.random.nextFloat() * 0.1F);
-        float damage = damageFor(true, level(1));
+        float damage = TurretKind.ROCKET.damage(level(1));
         for (Mob mob : level.getEntitiesOfClass(Mob.class, new AABB(at, at).inflate(BLAST_RADIUS))) {
             TargetMode group = TargetMode.of(mob);
             double distance = mob.getBoundingBox().getCenter().distanceTo(at);
@@ -471,7 +551,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
 
         provoked.add(target.getUUID());
         target.invulnerableTime = 0;
-        if (target.hurt(level.damageSources().generic(), damageFor(false, level(1)))) {
+        if (target.hurt(level.damageSources().generic(), kind().damage(level(1)))) {
             // knockback() pushes away from the given direction, so pass it reversed.
             target.knockback(KNOCKBACK, -dir.x, -dir.z);
             target.hurtMarked = true;
@@ -535,6 +615,10 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         oldPitch = pitch;
         oldSpin = spin;
 
+        if (deploy > 0) {
+            deploy--;
+            yaw = oldYaw = facing;
+        }
         Entity target = targetId == -1 ? null : level.getEntity(targetId);
         if (target != null) {
             Vec3 d = target.getBoundingBox().getCenter().subtract(pivot());
@@ -624,8 +708,24 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
             if (++it.next().age >= Blast.LIFETIME) it.remove();
         }
 
-        // Rockets
-        if (seenShots >= 0 && shots != seenShots && target != null) rockets.add(newRocket(target));
+        for (Iterator<Arc> it = arcs.iterator(); it.hasNext(); ) {
+            if (++it.next().age >= Arc.LIFETIME) it.remove();
+        }
+
+        // Rockets and lightning start when the server's shot counter goes up
+        if (seenShots >= 0 && shots != seenShots) {
+            if (kind() == TurretKind.TESLA) {
+                List<Vec3> points = new ArrayList<>();
+                points.add(pivot());
+                for (int id : chain) {
+                    Entity hit = level.getEntity(id);
+                    if (hit != null) points.add(hit.getBoundingBox().getCenter());
+                }
+                arcs.add(new Arc(points, random.nextLong()));
+            } else if (target != null) {
+                rockets.add(newRocket(target));
+            }
+        }
         seenShots = shots;
         for (Iterator<Rocket> it = rockets.iterator(); it.hasNext(); ) {
             Rocket r = it.next();
@@ -655,6 +755,8 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         tag.putInt("Rounds", rounds);
         tag.put("Ammo", ammo.serializeNBT(registries));
         tag.put("Upgrades", upgrades.serializeNBT(registries));
+        tag.putInt("Deploy", deploy);
+        tag.putFloat("Facing", facing);
     }
 
     @Override
@@ -670,6 +772,9 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         spinning = tag.getBoolean("Spinning");
         firing = tag.getBoolean("Firing");
         shots = tag.getInt("Shots");
+        chain = tag.getIntArray("Chain");
+        deploy = tag.getInt("Deploy");
+        facing = tag.getFloat("Facing");
     }
 
     @Override
@@ -679,6 +784,9 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         tag.putBoolean("Spinning", spinning);
         tag.putBoolean("Firing", firing);
         tag.putInt("Shots", shots);
+        tag.putIntArray("Chain", chain);
+        tag.putInt("Deploy", deploy);
+        tag.putFloat("Facing", facing);
         return tag;
     }
 

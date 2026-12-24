@@ -99,8 +99,8 @@ public class TurretScreen extends AbstractContainerScreen<TurretMenu> {
         g.drawString(font, rounds, imageWidth - 10 - font.width(rounds), 65, AMBER, false);
         g.drawString(font, Component.translatable("gui.turretmod.ammo"), 9, 76, DIM, false);
         g.drawString(font, Component.translatable("gui.turretmod.mods"), TurretMenu.UPGRADE_X, 76, DIM, false);
-        int range = TurretBlockEntity.baseRange(menu.rocket()) + menu.upgradeLevel(0) * TurretBlockEntity.RANGE_PER_LEVEL;
-        float damage = TurretBlockEntity.damageFor(menu.rocket(), menu.upgradeLevel(1));
+        int range = menu.kind().range + menu.upgradeLevel(0) * TurretBlockEntity.RANGE_PER_LEVEL;
+        float damage = menu.kind().damage(menu.upgradeLevel(1));
         g.drawCenteredString(font, Component.translatable("gui.turretmod.stats", range, damage),
                 imageWidth / 2, 107, GREEN);
     }
