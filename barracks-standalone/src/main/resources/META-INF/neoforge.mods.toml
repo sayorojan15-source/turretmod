@@ -1,0 +1,24 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mods]]
+modId="barracks"
+version="1.0.0"
+displayName="Military Barracks"
+authors="Rojan"
+description='''A standalone military barracks mod. Deploy and upgrade friendly defenders. No turret systems required.'''
+
+[[dependencies.barracks]]
+modId="neoforge"
+type="required"
+versionRange="[21.1,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.barracks]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.22)"
+ordering="NONE"
+side="BOTH"
