@@ -8,9 +8,9 @@ import net.minecraft.world.level.block.state.BlockState;
 public enum TurretKind {
     //      range, damage, per level, rounds, deploy ticks, fire interval, health, pivot height
     MINIGUN(16, 1.5F, 0.5F, 25, 120, 2, 100, 0.95),
-    ROCKET(24, 12F, 4F, 1, 50, 1, 100, 0.95),
-    TESLA(10, 6F, 2F, 4, 48, 1, 100, 1.45),
-    HEAVY(20, 2F, 0.6F, 25, 120, 1, 200, 1.2);
+    ROCKET(24, 12F, 4F, 1, 120, 1, 100, 0.95),
+    TESLA(10, 6F, 2F, 4, 120, 1, 100, 1.45),
+    HEAVY(24, 2.5F, 0.75F, 25, 120, 1, 300, 3.1);
 
     public final int range, roundsPerItem, deployTicks, fireInterval, baseHealth;
     public final double pivotHeight;

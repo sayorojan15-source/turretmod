@@ -42,5 +42,7 @@
  "subtitles.turretmod.tesla_zap": "Tesla coil zaps",
  "subtitles.turretmod.tesla_charge": "Tesla coil charges",
  "block.turretmod.heavy_turret": "Goliath Heavy Gatling",
- "gui.turretmod.heavy_title": "SENTRY GOLIATH"
+ "gui.turretmod.heavy_title": "SENTRY GOLIATH",
+ "block.turretmod.turret_part": "Goliath Heavy Gatling",
+ "message.turretmod.no_room": "Needs a clear 3x5 area"
 }

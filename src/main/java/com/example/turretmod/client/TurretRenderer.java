@@ -68,16 +68,28 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
         renderArcs(turret, partial, pivot, pose, buffers);
         pose.popPose();
 
-        renderBase(deploy, pose, buffers, light, overlay);
         if (kind == TurretKind.TESLA) {
-            renderTesla(turret, partial, deploy, pose, buffers, light, overlay);
+            // The whole coil pushes up out of the ground, shaking as it goes
+            float up = ease(deploy, 0F, 0.9F);
+            float shake = up < 0.98F ? Mth.sin(deploy * 400F) * 0.025F : 0F;
+            pose.pushPose();
+            pose.translate(shake, -(1F - up) * 1.85F, -shake);
+            renderBase(1F, pose, buffers, light, overlay);
+            renderTesla(turret, partial, 1F, pose, buffers, light, overlay);
+            pose.popPose();
             return;
         }
-
         if (kind == TurretKind.HEAVY) {
+            renderPlatform(turret.facing(), deploy, pose, buffers, light, overlay);
+            pose.pushPose(); // the Goliath is built 2.6 times larger
+            pose.translate(0.5, 0, 0.5);
+            pose.scale(2.6F, 2.6F, 2.6F);
+            pose.translate(-0.5, 0, -0.5);
             renderHeavy(turret, partial, deploy, yaw, pitch, pose, buffers, light, overlay);
+            pose.popPose();
             return;
         }
+        renderBase(deploy, pose, buffers, light, overlay);
 
         // The column lifts the mount out of the base
         boolean rocket = kind == TurretKind.ROCKET;
@@ -136,6 +148,36 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
     private static float bounce(float progress, float from, float to) {
         float t = Mth.clamp((progress - from) / (to - from), 0F, 1F) - 1F;
         return 1F + 2.7F * t * t * t + 1.7F * t * t;
+    }
+
+    /** The heavy turret's 3 by 5 deck, with outriggers that slide out. */
+    private void renderPlatform(float facing, float deploy, PoseStack pose, MultiBufferSource buffers,
+                                int light, int overlay) {
+        float out = bounce(deploy, 0F, 0.18F);
+        pose.pushPose();
+        pose.translate(0.5, 0, 0.5);
+        pose.mulPose(Axis.YP.rotationDegrees(facing));
+        // Deck pieces, one per block so the texture stays sharp
+        for (int w = -1; w <= 1; w++) {
+            for (int l = -2; l <= 2; l++) {
+                cube(CAMO, w * 16 - 8, 0, l * 16 - 8, 16, 6, 16, pose, buffers, light, overlay);
+                cube(BODY, w * 16 - 6, 6, l * 16 - 6, 12, 2, 12, pose, buffers, light, overlay);
+            }
+        }
+        // Raised centre under the turntable
+        cube(HAZARD, -14, 8, -14, 14, 2, 14, pose, buffers, light, overlay);
+        cube(HAZARD, 0, 8, -14, 14, 2, 14, pose, buffers, light, overlay);
+        cube(HAZARD, -14, 8, 0, 14, 2, 14, pose, buffers, light, overlay);
+        cube(HAZARD, 0, 8, 0, 14, 2, 14, pose, buffers, light, overlay);
+        for (int x = -1; x <= 1; x += 2) {
+            for (int z = -1; z <= 1; z += 2) {
+                float cx = x * (16 + 7 * out), cz = z * (26 + 10 * out);
+                cube(STEEL, cx - 4, 1, cz - 4, 8, 8, 8, pose, buffers, light, overlay);
+                cube(DARK, cx - 5, 0, cz - 5, 10, 2, 10, pose, buffers, light, overlay);
+                cube(LENS, cx - 1, 9, cz - 1, 2, 1.5F, 2, pose, buffers, FULL_BRIGHT, overlay);
+            }
+        }
+        pose.popPose();
     }
 
     /** The platform. Its feet slide out from the middle. Units are pixels above the floor. */
@@ -446,7 +488,7 @@ public class TurretRenderer implements BlockEntityRenderer<TurretBlockEntity> {
     private void renderTracers(TurretBlockEntity turret, float partial, PoseStack pose, MultiBufferSource buffers,
                                int overlay) {
         for (TurretBlockEntity.Tracer t : turret.tracers) {
-            double head = 1.1 + Mth.lerp(partial, t.oldTravelled, t.travelled);
+            double head = t.start + Mth.lerp(partial, t.oldTravelled, t.travelled);
             if (head >= t.length) continue;
             Vec3 d = t.direction;
             pose.pushPose();

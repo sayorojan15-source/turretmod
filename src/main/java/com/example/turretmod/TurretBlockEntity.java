@@ -2,6 +2,7 @@ package com.example.turretmod;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -88,10 +89,11 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
     /** A visible bullet. Client only. */
     public static class Tracer {
         public final Vec3 offset, direction; // offset from the pivot to the muzzle
-        public final double length;
+        public final double length, start;
         public double travelled, oldTravelled;
 
-        Tracer(Vec3 offset, Vec3 direction, double length) {
+        Tracer(Vec3 offset, Vec3 direction, double length, double start) {
+            this.start = start;
             this.offset = offset;
             this.direction = direction;
             this.length = length;
@@ -138,6 +140,10 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
     private int deploy;               // ticks left in the set-up animation
     private float facing;
 
+    public float facing() {
+        return facing;
+    }
+
     public TurretKind kind() {
         return TurretKind.of(getBlockState());
     }
@@ -149,11 +155,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         health = lastMaxHealth = maxHealth(); // full health for this turret type
         yaw = oldYaw = yawDegrees;
         if (level instanceof ServerLevel server) {
-            play(server, switch (kind()) {
-                case MINIGUN, HEAVY -> TurretMod.DEPLOY_MINIGUN.get();
-                case ROCKET -> TurretMod.DEPLOY_ROCKET.get();
-                case TESLA -> TurretMod.DEPLOY_TESLA.get();
-            }, 1.0F);
+            play(server, TurretMod.DEPLOY_MINIGUN.get(), 1.0F); // building sound for every turret
             sync();
         }
     }
@@ -538,7 +540,9 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
         TargetMode group = TargetMode.of(mob);
         if (!mob.isAlive() || mob.isInvulnerable() || group == null || (modes & group.bit()) == 0) return false;
         if (start.distanceToSqr(end) > range() * range()) return false;
-        Vec3 from = start.add(end.subtract(start).normalize().scale(0.8));
+        // The heavy turret looks past its own platform.
+        double skip = kind() == TurretKind.HEAVY ? Math.min(3.5, start.distanceTo(end) - 0.3) : 0.8;
+        Vec3 from = start.add(end.subtract(start).normalize().scale(skip));
         return level.clip(new ClipContext(from, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE,
                 CollisionContext.empty())).getType() == HitResult.Type.MISS;
     }
@@ -573,7 +577,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
             // Players and other living targets take priority.
             if (!angry || !mob.isAlive() || mob.getTarget() != null) continue;
 
-            double reach = 1.4 + mob.getBbWidth() / 2;
+            double reach = (kind() == TurretKind.HEAVY ? 3.2 : 1.4) + mob.getBbWidth() / 2;
             if (mob.position().distanceToSqr(center.x, mob.getY(), center.z) <= reach * reach
                     && Math.abs(mob.getY() - worldPosition.getY()) < 2) {
                 if (hitTick) {
@@ -659,14 +663,14 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
             boolean heavy = kind() == TurretKind.HEAVY;
             double rad = yaw * Mth.DEG_TO_RAD;
             Vec3 left = new Vec3(Math.cos(rad), 0, -Math.sin(rad));
-            Vec3 muzzle = heavy ? left.scale(clientTicks % 2 == 0 ? 0.7 : -0.7) : Vec3.ZERO;
+            Vec3 muzzle = heavy ? left.scale(clientTicks % 2 == 0 ? 1.82 : -1.82) : Vec3.ZERO;
             Vec3 path = target.getBoundingBox().getCenter().subtract(pivot().add(muzzle));
-            if (heavy || clientTicks % 2 == 0) tracers.add(new Tracer(muzzle, path.normalize(), path.length()));
+            if (heavy || clientTicks % 2 == 0) tracers.add(new Tracer(muzzle, path.normalize(), path.length(), heavy ? 2.9 : 1.1));
 
             for (int i = 0; i < 2 && casings.size() < 200; i++) {
                 Vec3 side = heavy && i == 1 ? left : left.scale(-1);
                 Casing c = new Casing();
-                c.pos = c.oldPos = side.scale(heavy ? 0.85 : 0.24);
+                c.pos = c.oldPos = side.scale(heavy ? 2.2 : 0.24);
                 c.velocity = side.scale(0.09 + random.nextDouble() * 0.06).add(
                         (random.nextDouble() - 0.5) * 0.04, 0.08 + random.nextDouble() * 0.07,
                         (random.nextDouble() - 0.5) * 0.04);
@@ -698,7 +702,7 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
             BlockPos below = BlockPos.containing(world);
             boolean onBlock = !below.equals(worldPosition)
                     && !level.getBlockState(below).getCollisionShape(level, below).isEmpty();
-            if (onBlock || next.y < -2.5) {
+            if (onBlock || next.y < -pivot().y + worldPosition.getY() - 1.5) {
                 double y = onBlock ? below.getY() + 1.03 - pivot().y : next.y;
                 c.pos = new Vec3(c.pos.x, y, c.pos.z);
                 c.landed = true;
@@ -710,6 +714,18 @@ public class TurretBlockEntity extends BlockEntity implements MenuProvider {
 
         for (Iterator<Blast> it = blasts.iterator(); it.hasNext(); ) {
             if (++it.next().age >= Blast.LIFETIME) it.remove();
+        }
+
+        // Dirt churns up while the tesla coil pushes out of the ground
+        if (kind() == TurretKind.TESLA && deploy > 12) {
+            BlockState ground = level.getBlockState(worldPosition.below());
+            if (!ground.isAir()) {
+                for (int i = 0; i < 3; i++) {
+                    level.addParticle(new BlockParticleOption(ParticleTypes.BLOCK, ground),
+                            worldPosition.getX() + random.nextDouble(), worldPosition.getY() + 0.1,
+                            worldPosition.getZ() + random.nextDouble(), 0, 0.15, 0);
+                }
+            }
         }
 
         for (Iterator<Arc> it = arcs.iterator(); it.hasNext(); ) {

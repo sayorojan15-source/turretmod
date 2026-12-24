@@ -9,6 +9,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.material.PushReaction;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -50,6 +51,9 @@ public class TurretMod {
             BlockBehaviour.Properties.of().strength(4F, 1200F).requiresCorrectToolForDrops()
                     .sound(SoundType.METAL).noOcclusion());
     public static final DeferredItem<?> HEAVY_TURRET_ITEM = ITEMS.registerSimpleBlockItem(HEAVY_TURRET);
+    public static final DeferredBlock<TurretPartBlock> TURRET_PART = BLOCKS.registerBlock("turret_part",
+            TurretPartBlock::new, BlockBehaviour.Properties.of().strength(4F, 1200F).noLootTable()
+                    .sound(SoundType.METAL).noOcclusion().pushReaction(PushReaction.BLOCK));
     public static final DeferredItem<Item> AMMO = ITEMS.registerSimpleItem("minigun_ammo");
     public static final DeferredItem<Item> RANGE_UPGRADE = ITEMS.registerSimpleItem("range_upgrade");
     public static final DeferredItem<Item> DAMAGE_UPGRADE = ITEMS.registerSimpleItem("damage_upgrade");
