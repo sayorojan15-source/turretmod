@@ -20,6 +20,7 @@ public class ClientSetup {
         DropPodBlockEntity.clientImpact = ScreenShake::impact;
         event.registerBlockEntityRenderer(TurretMod.DROP_POD_BE.get(), DropPodRenderer::new);
         event.registerEntityRenderer(TurretMod.BEACON_BALL_ENTITY.get(), ThrownItemRenderer::new);
+        event.registerEntityRenderer(TurretMod.BARRACKS_SOLDIER.get(), BarracksSoldierRenderer::new);
     }
 
     @SubscribeEvent

@@ -5,6 +5,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
@@ -18,6 +20,7 @@ import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -35,6 +38,16 @@ public class TurretMod {
     public static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(Registries.SOUND_EVENT, MODID);
 
     public static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(Registries.ENTITY_TYPE, MODID);
+
+    public static final DeferredBlock<BarracksBlock> BARRACKS = BLOCKS.registerBlock("barracks", BarracksBlock::new,
+            BlockBehaviour.Properties.of().strength(4.0F, 1200F).requiresCorrectToolForDrops()
+                    .sound(SoundType.METAL).noOcclusion());
+    public static final DeferredItem<?> BARRACKS_ITEM = ITEMS.registerSimpleBlockItem(BARRACKS);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<BarracksBlockEntity>> BARRACKS_BE =
+            BLOCK_ENTITIES.register("barracks", () -> BlockEntityType.Builder.of(BarracksBlockEntity::new, BARRACKS.get()).build(null));
+    public static final DeferredHolder<EntityType<?>, EntityType<BarracksSoldier>> BARRACKS_SOLDIER =
+            ENTITIES.register("barracks_soldier", () -> EntityType.Builder.<BarracksSoldier>of(BarracksSoldier::new, MobCategory.CREATURE)
+                    .sized(0.6F, 1.8F).clientTrackingRange(8).updateInterval(2).build("barracks_soldier"));
 
     // Drop pod: has no item, it only arrives by beacon.
     public static final DeferredBlock<DropPodBlock> DROP_POD = BLOCKS.registerBlock("drop_pod", DropPodBlock::new,
@@ -122,6 +135,7 @@ public class TurretMod {
         ENTITIES.register(modBus);
         modBus.addListener(this::addToTab);
         modBus.addListener(this::capabilities);
+        modBus.addListener(this::entityAttributes);
     }
 
     private void addToTab(BuildCreativeModeTabContentsEvent event) {
@@ -136,7 +150,12 @@ public class TurretMod {
             event.accept(RANGE_UPGRADE.get());
             event.accept(DAMAGE_UPGRADE.get());
             event.accept(ARMOR_UPGRADE.get());
+            event.accept(BARRACKS_ITEM.get());
         }
+    }
+
+    private void entityAttributes(EntityAttributeCreationEvent event) {
+        event.put(BARRACKS_SOLDIER.get(), BarracksSoldier.createAttributes().build());
     }
 
     // Lets hoppers feed ammo into the turret.
