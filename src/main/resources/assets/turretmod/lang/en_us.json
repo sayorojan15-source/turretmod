@@ -114,5 +114,18 @@
  "gui.turretmod.route_bad": "No footing",
  "gui.turretmod.undo": "UNDO",
  "gui.turretmod.revert": "REVERT",
- "gui.turretmod.confirm": "CONFIRM PATROL POINTS"
+ "gui.turretmod.confirm": "CONFIRM PATROL POINTS",
+ "block.turretmod.artillery": "Howitzer Artillery",
+ "item.turretmod.artillery_shell": "Artillery Shell",
+ "message.turretmod.no_room_artillery": "Needs a clear 3x3, 2 high (stand back)",
+ "gui.turretmod.artillery_title": "SENTRY HOWITZER",
+ "gui.turretmod.artillery_range": "RNG %sM",
+ "gui.turretmod.artillery_shells": "SHELLS",
+ "gui.turretmod.artillery_ready": "READY",
+ "gui.turretmod.artillery_loading": "LOADING",
+ "subtitles.turretmod.artillery_fire": "Howitzer fires",
+ "subtitles.turretmod.artillery_impact": "Shell explodes",
+ "subtitles.turretmod.artillery_whistle": "Incoming shell",
+ "subtitles.turretmod.artillery_breech": "Breech clanks",
+ "subtitles.turretmod.artillery_ram": "Shell rammed home"
 }

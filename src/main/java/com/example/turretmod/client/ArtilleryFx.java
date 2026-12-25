@@ -1,0 +1,138 @@
+package com.example.turretmod.client;
+
+import com.example.turretmod.ArtilleryBlockEntity;
+import com.example.turretmod.ArtilleryFxPayload;
+import com.example.turretmod.ArtilleryMesh;
+import com.example.turretmod.ArtilleryShell;
+import com.example.turretmod.TurretMod;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+
+/** The noise, smoke and dust of the howitzer. */
+public final class ArtilleryFx {
+    private static final RandomSource RANDOM = RandomSource.create();
+
+    private ArtilleryFx() {}
+
+    private static void sound(SoundEvent sound, Vec3 at, float volume, float pitch) {
+        // Volume above 1 carries further: 16 blocks for each point.
+        Minecraft.getInstance().getSoundManager().play(new SimpleSoundInstance(sound, SoundSource.BLOCKS,
+                volume, pitch, RandomSource.create(RANDOM.nextLong()), at.x, at.y, at.z));
+    }
+
+    private static void particle(ClientLevel level, ParticleOptions type, Vec3 at, double vx, double vy, double vz) {
+        level.addParticle(type, true, at.x, at.y, at.z, vx, vy, vz);
+    }
+
+    private static double spread(double size) {
+        return RANDOM.nextGaussian() * size;
+    }
+
+    /** Clods of whatever the ground is made of, kicked up in a ring. Nothing is actually dug. */
+    private static void dust(ClientLevel level, Vec3 centre, double inner, double outer, int count, double lift) {
+        for (int i = 0; i < count; i++) {
+            double angle = RANDOM.nextDouble() * Math.PI * 2, radius = inner + RANDOM.nextDouble() * (outer - inner);
+            double x = centre.x + Math.cos(angle) * radius, z = centre.z + Math.sin(angle) * radius;
+            BlockPos ground = BlockPos.containing(x, centre.y + 0.5, z);
+            for (int drop = 0; drop < 4 && level.getBlockState(ground).isAir(); drop++) ground = ground.below();
+            BlockState state = level.getBlockState(ground);
+            if (state.isAir()) continue;
+            Vec3 at = new Vec3(x, ground.getY() + 1.05, z);
+            particle(level, new BlockParticleOption(ParticleTypes.BLOCK, state), at,
+                    Math.cos(angle) * 0.2, lift * (0.5 + RANDOM.nextDouble()), Math.sin(angle) * 0.2);
+            if (i % 4 == 0) particle(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, at,
+                    Math.cos(angle) * 0.05, 0.015, Math.sin(angle) * 0.05);
+        }
+    }
+
+    public static void handle(ArtilleryFxPayload fx) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null) return;
+        if (fx.kind() == ArtilleryFxPayload.FIRE) fire(level, fx);
+        else impact(level, fx.at());
+    }
+
+    private static void fire(ClientLevel level, ArtilleryFxPayload fx) {
+        if (level.getBlockEntity(fx.gun()) instanceof ArtilleryBlockEntity gun) gun.fired(fx.yaw(), fx.pitch());
+        Vec3 muzzle = fx.at();
+        Vec3 dir = Vec3.directionFromRotation(-fx.pitch(), -fx.yaw());
+        Vec3 side = dir.cross(new Vec3(0, 1, 0)).normalize();
+        sound(TurretMod.ARTILLERY_FIRE.get(), muzzle, 9F, 0.96F + RANDOM.nextFloat() * 0.08F);
+        particle(level, ParticleTypes.FLASH, muzzle, 0, 0, 0);
+        for (int i = 0; i < 24; i++) {
+            double speed = 0.3 + RANDOM.nextDouble() * 0.7;
+            particle(level, ParticleTypes.FLAME, muzzle, dir.x * speed + spread(0.07), dir.y * speed + spread(0.07),
+                    dir.z * speed + spread(0.07));
+        }
+        for (int i = 0; i < 36; i++) { // a cloud thrown forward
+            double speed = 0.05 + RANDOM.nextDouble() * 0.45;
+            particle(level, ParticleTypes.LARGE_SMOKE, muzzle, dir.x * speed + spread(0.04),
+                    dir.y * speed + spread(0.04), dir.z * speed + spread(0.04));
+        }
+        for (int i = -8; i <= 8; i++) { // jets out of both sides of the brake
+            particle(level, ParticleTypes.CLOUD, muzzle, side.x * i * 0.06 + spread(0.02), spread(0.03),
+                    side.z * i * 0.06 + spread(0.02));
+        }
+        for (int i = 0; i < 6; i++) {
+            particle(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, muzzle.add(spread(0.5), spread(0.5), spread(0.5)),
+                    spread(0.01), 0.02, spread(0.01));
+        }
+        Vec3 base = Vec3.atBottomCenterOf(fx.gun());
+        dust(level, base, 1.8, 5.5, 90, 0.35); // the ground jumps
+        ArtilleryShake.add(base, 4.5F, 48, 22);
+    }
+
+    private static void impact(ClientLevel level, Vec3 at) {
+        sound(TurretMod.ARTILLERY_IMPACT.get(), at, 10F, 0.92F + RANDOM.nextFloat() * 0.16F);
+        particle(level, ParticleTypes.EXPLOSION_EMITTER, at, 0, 0, 0);
+        particle(level, ParticleTypes.FLASH, at.add(0, 1, 0), 0, 0, 0);
+        for (int i = 0; i < 30; i++) {
+            particle(level, ParticleTypes.FLAME, at.add(0, 0.3, 0), spread(0.22), Math.abs(spread(0.2)), spread(0.22));
+            particle(level, ParticleTypes.LARGE_SMOKE, at.add(spread(1.2), Math.abs(spread(0.8)), spread(1.2)),
+                    spread(0.08), 0.05 + Math.abs(spread(0.1)), spread(0.08));
+        }
+        for (int i = 0; i < 10; i++) { // the column that hangs afterwards
+            particle(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, at.add(spread(1), 0.5 + i * 0.25, spread(1)),
+                    spread(0.01), 0.04, spread(0.01));
+        }
+        for (int i = 0; i < 14; i++) particle(level, ParticleTypes.LAVA, at.add(spread(0.8), 0.3, spread(0.8)), 0, 0, 0);
+        for (int i = 0; i < 40; i++) { // shock ring
+            double angle = i * Math.PI / 20;
+            particle(level, ParticleTypes.CLOUD, at.add(Math.cos(angle), 0.2, Math.sin(angle)),
+                    Math.cos(angle) * 0.6, 0, Math.sin(angle) * 0.6);
+        }
+        dust(level, at, 0.3, 4.5, 80, 0.6);
+        ArtilleryShake.add(at, 3.5F, 40, 16);
+    }
+
+    /** Smoke that trails from the barrel after a shot. */
+    public static void gun(ArtilleryBlockEntity gun) {
+        if (gun.fireAge >= 70 || gun.fireAge % 3 != 0 || !(gun.getLevel() instanceof ClientLevel level)) return;
+        float[] at = ArtilleryMesh.onBarrel(gun.viewPitch, ArtilleryMesh.MUZZLE, 0F);
+        double a = Math.toRadians(gun.viewYaw);
+        Vec3 muzzle = Vec3.atBottomCenterOf(gun.getBlockPos())
+                .add(Math.sin(a) * at[1] / 16, at[0] / 16.0, Math.cos(a) * at[1] / 16);
+        particle(level, ParticleTypes.LARGE_SMOKE, muzzle, spread(0.01), 0.04, spread(0.01));
+    }
+
+    /** Smoke trail, and the whistle that warns of the landing. */
+    public static void shell(ArtilleryShell shell) {
+        if (!(shell.level() instanceof ClientLevel level)) return;
+        Vec3 step = shell.getDeltaMovement();
+        for (int i = 0; i < 3; i++) {
+            particle(level, ParticleTypes.SMOKE, shell.position().subtract(step.scale(i / 3.0)), 0, 0.01, 0);
+        }
+        particle(level, ParticleTypes.FLAME, shell.position(), 0, 0, 0);
+        if (shell.tickCount == Math.max(1, shell.flight() - 24)) sound(TurretMod.ARTILLERY_WHISTLE.get(), shell.target(), 3F, 1F);
+    }
+}

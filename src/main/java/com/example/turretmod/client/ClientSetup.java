@@ -1,5 +1,8 @@
 package com.example.turretmod.client;
 
+import com.example.turretmod.ArtilleryBlockEntity;
+import com.example.turretmod.ArtilleryFxPayload;
+import com.example.turretmod.ArtilleryShell;
 import com.example.turretmod.DropPodBlockEntity;
 import com.example.turretmod.Soldier;
 import com.example.turretmod.TurretBlockEntity;
@@ -17,6 +20,11 @@ public class ClientSetup {
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         TurretBlockEntity.clientSounds = TurretSounds::tick;
         Soldier.clientShot = UnitSounds::shot;
+        ArtilleryBlockEntity.clientEffects = ArtilleryFx::gun;
+        ArtilleryShell.clientTick = ArtilleryFx::shell;
+        ArtilleryFxPayload.client = ArtilleryFx::handle;
+        event.registerBlockEntityRenderer(TurretMod.ARTILLERY_BE.get(), ArtilleryRenderer::new);
+        event.registerEntityRenderer(TurretMod.ARTILLERY_SHELL_ENTITY.get(), ArtilleryShellRenderer::new);
         Soldier.clientSpray = UnitSounds::spray;
         event.registerBlockEntityRenderer(TurretMod.TURRET_BE.get(), TurretRenderer::new);
         DropPodBlockEntity.clientSounds = DropPodSounds::tick;
@@ -32,5 +40,6 @@ public class ClientSetup {
     public static void registerScreens(RegisterMenuScreensEvent event) {
         event.register(TurretMod.TURRET_MENU.get(), TurretScreen::new);
         event.register(TurretMod.BARRACKS_MENU.get(), BarracksScreen::new);
+        event.register(TurretMod.ARTILLERY_MENU.get(), ArtilleryScreen::new);
     }
 }

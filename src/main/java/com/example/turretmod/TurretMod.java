@@ -96,6 +96,28 @@ public class TurretMod {
     public static final List<DeferredHolder<SoundEvent, SoundEvent>> RELOCATION_LINES =
             IntStream.rangeClosed(1, 9).mapToObj(i -> sound("relocation" + i)).toList();
 
+    // Artillery
+    public static final DeferredBlock<ArtilleryBlock> ARTILLERY = BLOCKS.registerBlock("artillery", ArtilleryBlock::new,
+            BlockBehaviour.Properties.of().strength(4F, 1200F).requiresCorrectToolForDrops()
+                    .sound(SoundType.METAL).noOcclusion().pushReaction(PushReaction.BLOCK));
+    public static final DeferredItem<?> ARTILLERY_ITEM = ITEMS.registerSimpleBlockItem(ARTILLERY);
+    public static final DeferredItem<Item> ARTILLERY_SHELL =
+            ITEMS.registerSimpleItem("artillery_shell", new Item.Properties().stacksTo(16));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ArtilleryBlockEntity>> ARTILLERY_BE =
+            BLOCK_ENTITIES.register("artillery",
+                    () -> BlockEntityType.Builder.of(ArtilleryBlockEntity::new, ARTILLERY.get()).build(null));
+    public static final DeferredHolder<MenuType<?>, MenuType<ArtilleryMenu>> ARTILLERY_MENU =
+            MENUS.register("artillery",
+                    () -> IMenuTypeExtension.create((id, inv, buf) -> new ArtilleryMenu(id, inv, buf.readBlockPos())));
+    public static final DeferredHolder<EntityType<?>, EntityType<ArtilleryShell>> ARTILLERY_SHELL_ENTITY =
+            ENTITIES.register("artillery_shell", () -> EntityType.Builder.<ArtilleryShell>of(ArtilleryShell::new, MobCategory.MISC)
+                    .sized(0.4F, 0.4F).clientTrackingRange(12).updateInterval(40).noSave().noSummon().build("artillery_shell"));
+    public static final DeferredHolder<SoundEvent, SoundEvent> ARTILLERY_FIRE = sound("artillery_fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ARTILLERY_IMPACT = sound("artillery_impact");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ARTILLERY_WHISTLE = sound("artillery_whistle");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ARTILLERY_BREECH = sound("artillery_breech");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ARTILLERY_RAM = sound("artillery_ram");
+
     // High blast resistance so creepers don't instantly delete the turret block.
     public static final DeferredBlock<TurretBlock> TURRET = BLOCKS.registerBlock("minigun_turret", TurretBlock::new,
             BlockBehaviour.Properties.of().strength(3.5F, 1200F).requiresCorrectToolForDrops()
@@ -168,7 +190,9 @@ public class TurretMod {
     }
 
     private void payloads(RegisterPayloadHandlersEvent event) {
-        event.registrar("1").playToServer(PatrolPayload.TYPE, PatrolPayload.CODEC, PatrolPayload::handle);
+        var registrar = event.registrar("1");
+        registrar.playToServer(PatrolPayload.TYPE, PatrolPayload.CODEC, PatrolPayload::handle);
+        registrar.playToClient(ArtilleryFxPayload.TYPE, ArtilleryFxPayload.CODEC, ArtilleryFxPayload::handle);
     }
 
     private void addToTab(BuildCreativeModeTabContentsEvent event) {
@@ -180,6 +204,8 @@ public class TurretMod {
             event.accept(TESLA_TURRET_ITEM.get());
             event.accept(HEAVY_TURRET_ITEM.get());
             event.accept(BEACON_BALL.get());
+            event.accept(ARTILLERY_ITEM.get());
+            event.accept(ARTILLERY_SHELL.get());
             event.accept(BARRACKS_ITEM.get());
             event.accept(PATROL_MARKER.get());
             event.accept(RANGE_UPGRADE.get());
@@ -195,5 +221,10 @@ public class TurretMod {
     // Lets hoppers feed ammo into the turret.
     private void capabilities(RegisterCapabilitiesEvent event) {
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, TURRET_BE.get(), (turret, side) -> turret.ammo);
+        // Shells can be hoppered into the howitzer through any of its platform blocks.
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, ARTILLERY_BE.get(), (gun, side) -> gun.items);
+        event.registerBlock(Capabilities.ItemHandler.BLOCK, (level, pos, state, entity, side) ->
+                level.getBlockEntity(TurretPartBlock.core(pos, state)) instanceof ArtilleryBlockEntity gun ? gun.items : null,
+                TURRET_PART.get());
     }
 }

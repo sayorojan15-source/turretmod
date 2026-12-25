@@ -331,5 +331,50 @@
   "sounds": [
    "turretmod:voice/relocation9"
   ]
+ },
+ "artillery_fire": {
+  "subtitle": "subtitles.turretmod.artillery_fire",
+  "sounds": [
+   {
+    "name": "turretmod:artillery_fire",
+    "attenuation_distance": 16
+   }
+  ]
+ },
+ "artillery_impact": {
+  "subtitle": "subtitles.turretmod.artillery_impact",
+  "sounds": [
+   {
+    "name": "turretmod:artillery_impact",
+    "attenuation_distance": 16
+   }
+  ]
+ },
+ "artillery_whistle": {
+  "subtitle": "subtitles.turretmod.artillery_whistle",
+  "sounds": [
+   {
+    "name": "turretmod:artillery_whistle",
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "artillery_breech": {
+  "subtitle": "subtitles.turretmod.artillery_breech",
+  "sounds": [
+   {
+    "name": "turretmod:artillery_breech",
+    "attenuation_distance": 20
+   }
+  ]
+ },
+ "artillery_ram": {
+  "subtitle": "subtitles.turretmod.artillery_ram",
+  "sounds": [
+   {
+    "name": "turretmod:artillery_ram",
+    "attenuation_distance": 20
+   }
+  ]
  }
 }
