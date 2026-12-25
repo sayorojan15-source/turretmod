@@ -1,6 +1,7 @@
 package com.example.turretmod.client;
 
 import com.example.turretmod.DropPodBlockEntity;
+import com.example.turretmod.Soldier;
 import com.example.turretmod.TurretBlockEntity;
 import com.example.turretmod.TurretMod;
 import net.minecraft.client.renderer.entity.ThrownItemRenderer;
@@ -15,6 +16,8 @@ public class ClientSetup {
     @SubscribeEvent
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         TurretBlockEntity.clientSounds = TurretSounds::tick;
+        Soldier.clientShot = UnitSounds::shot;
+        Soldier.clientSpray = UnitSounds::spray;
         event.registerBlockEntityRenderer(TurretMod.TURRET_BE.get(), TurretRenderer::new);
         DropPodBlockEntity.clientSounds = DropPodSounds::tick;
         DropPodBlockEntity.clientImpact = ScreenShake::impact;

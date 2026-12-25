@@ -10,7 +10,6 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
@@ -30,6 +29,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Consumer;
 
 /** One class for all five units; the unit type and rank decide how it fights. */
 public class Soldier extends PathfinderMob {
@@ -56,7 +56,14 @@ public class Soldier extends PathfinderMob {
     private int burst, burstTimer;
     private int still;           // ticks it must stand its ground
     private int bashCooldown;
-    private int patrolIndex, patrolWait;
+    private int patrolIndex, patrolWait, patrolStuck;
+    private int routeSeen;
+    private int reloadSoundIn, bashSoundCooldown;
+    private boolean synced; // client: has read the counters once
+
+    /** Set by the client so this class never touches client code. */
+    public static Consumer<Soldier> clientShot = soldier -> {};
+    public static Consumer<Soldier> clientSpray = soldier -> {};
 
     // Client-side animation
     public float aim, oldAim;
@@ -156,6 +163,11 @@ public class Soldier extends PathfinderMob {
         if (still > 0) still--;
         if (bashCooldown > 0) bashCooldown--;
         if (bashWindup > 0 && --bashWindup == 0) strikeBash(level);
+        if (bashSoundCooldown > 0) bashSoundCooldown--;
+        if (reloadSoundIn > 0 && --reloadSoundIn == 0) {
+            // Between fights the top-up is kept quiet.
+            playSound(TurretMod.GUN_RELOAD.get(), target != null ? 0.6F : 0.3F, unit() == UnitType.TROOPER ? 0.7F : 1F);
+        }
 
         if (tickCount % 8 == 0 || (target != null && !target.isAlive())) target = findTarget();
         if (tickCount % 20 == 0) {
@@ -186,7 +198,8 @@ public class Soldier extends PathfinderMob {
 
     private void reload() {
         reloading = reloadTicks();
-        playSound(TurretMod.GUN_RELOAD.get(), 0.7F, unit() == UnitType.TROOPER ? 0.7F : 1F);
+        // Wait for the last shot to ring out before the magazine clatters.
+        reloadSoundIn = unit() == UnitType.TROOPER ? 24 : unit() == UnitType.FLAME ? 14 : 10;
     }
 
     private boolean isEnemy(Mob mob) {
@@ -265,7 +278,6 @@ public class Soldier extends PathfinderMob {
             still = 2;
             ammo--;
             if (tickCount % 4 == 0) flame(level);
-            if (tickCount % 6 == 0) playSound(TurretMod.FLAME.get(), 0.8F, 0.9F + random.nextFloat() * 0.2F);
             return true;
         }
 
@@ -275,7 +287,7 @@ public class Soldier extends PathfinderMob {
             if (--burstTimer <= 0) {
                 fire();
                 burst--;
-                burstTimer = unit() == UnitType.TROOPER ? 5 : 3;
+                burstTimer = unit() == UnitType.TROOPER ? 10 : 3; // rockets leave half a second apart, as in the recording
             }
         } else if (cooldown == 0 && ammo > 0) {
             face(target);
@@ -311,30 +323,23 @@ public class Soldier extends PathfinderMob {
         Vec3 dir = to.subtract(from).normalize();
 
         int kind = Shot.BULLET;
-        float damage = 3F, pitch = 0.95F + random.nextFloat() * 0.1F, volume = 0.8F;
-        SoundEvent sound = TurretMod.PISTOL_SHOT.get();
+        float damage = 3F;
         double speed = 3.0;
         switch (unit()) {
             case SCOUT -> {
                 if (rank() >= 2) {
                     damage = rank() >= 3 ? 3F : 2.5F;
-                    sound = TurretMod.RIFLE_SHOT.get();
                 }
             }
             case TROOPER -> {
                 kind = Shot.ROCKET;
                 damage = 7F;
                 speed = 1.1;
-                sound = TurretMod.ROCKET_LAUNCH.get();
-                pitch = 1.25F;
-                volume = 0.45F;
             }
             case RAIL -> {
                 kind = Shot.PLASMA;
                 damage = 14F;
                 speed = 2.0;
-                sound = TurretMod.PLASMA_SHOT.get();
-                volume = 1.1F;
             }
             default -> {
             }
@@ -342,8 +347,10 @@ public class Soldier extends PathfinderMob {
         Shot shot = new Shot(TurretMod.SHOT_ENTITY.get(), level());
         shot.launch(this, kind, damage, from.add(dir.scale(0.3)), dir.scale(speed));
         level().addFreshEntity(shot);
-        level().playSound(null, getX(), getY(), getZ(), sound, SoundSource.NEUTRAL, volume, pitch);
-        entityData.set(SHOTS, entityData.get(SHOTS) + 1);
+        // The client plays the sound off this counter, in step with the muzzle flash.
+        // The low bit marks the last shot of a burst, which gets the long tail.
+        boolean last = burst <= 1 || ammo == 0;
+        entityData.set(SHOTS, ((entityData.get(SHOTS) >> 1) + 1) << 1 | (last ? 1 : 0));
     }
 
     /** Starts the swing; the hit lands when the shield comes forward a quarter second later. */
@@ -382,8 +389,17 @@ public class Soldier extends PathfinderMob {
     /** Walks the patrol points in order, or guards the barracks if there are none. */
     private void patrol(ServerLevel level) {
         if (home == null || tickCount % 10 != 0) return;
-        List<BlockPos> points = level.getBlockEntity(home) instanceof BarracksBlockEntity barracks
-                ? barracks.points() : List.of();
+        List<BlockPos> points = List.of();
+        if (level.getBlockEntity(home) instanceof BarracksBlockEntity barracks) {
+            points = barracks.points();
+            if (routeSeen != barracks.routeVersion()) { // new orders: head for point one
+                routeSeen = barracks.routeVersion();
+                patrolIndex = 0;
+                patrolWait = 0;
+                patrolStuck = 0;
+                getNavigation().stop();
+            }
+        }
         if (!points.isEmpty()) {
             BlockPos point = points.get(patrolIndex % points.size());
             // Spread out a little so the squad does not stand in one spot.
@@ -392,12 +408,16 @@ public class Soldier extends PathfinderMob {
             if (distanceToSqr(x, point.getY(), z) < 6) {
                 getNavigation().stop();
                 patrolWait += 10;
+                patrolStuck = 0;
                 if (patrolWait >= 60 && points.size() > 1) {
                     patrolWait = 0;
                     patrolIndex++;
                 }
-            } else if (!getNavigation().moveTo(x, point.getY(), z, 0.8)) {
-                getNavigation().moveTo(point.getX() + 0.5, point.getY(), point.getZ() + 0.5, 0.8);
+            } else if ((patrolStuck += 10) > 900 && points.size() > 1) {
+                patrolStuck = 0; // 45 seconds without arriving: skip a point that cannot be reached
+                patrolIndex++;
+            } else if (!marchTo(level, x, point.getY(), z)) {
+                marchTo(level, point.getX() + 0.5, point.getY(), point.getZ() + 0.5);
             }
         } else if (distanceToSqr(Vec3.atCenterOf(home)) > 64) {
             getNavigation().moveTo(home.getX() + 0.5, home.getY(), home.getZ() + 0.5, 0.8);
@@ -405,6 +425,18 @@ public class Soldier extends PathfinderMob {
             getNavigation().moveTo(home.getX() + random.nextInt(9) - 4, home.getY(),
                     home.getZ() + random.nextInt(9) - 4, 0.6);
         }
+    }
+
+    /** Long legs are walked in shorter hops, which the path finder handles far better. */
+    private boolean marchTo(ServerLevel level, double x, double y, double z) {
+        double dx = x - getX(), dz = z - getZ();
+        double length = Math.sqrt(dx * dx + dz * dz);
+        if (length > 24 && home != null) {
+            BlockPos hop = PatrolSpots.find(level, home,
+                    Mth.floor(getX() + dx / length * 16), Mth.floor(getZ() + dz / length * 16));
+            if (hop != null && getNavigation().moveTo(hop.getX() + 0.5, hop.getY(), hop.getZ() + 0.5, 0.8)) return true;
+        }
+        return getNavigation().moveTo(x, y, z, 0.8);
     }
 
     // ---------------- damage and death ----------------
@@ -418,7 +450,10 @@ public class Soldier extends PathfinderMob {
             Vec3 to = origin.subtract(position()).multiply(1, 0, 1).normalize();
             if (to.dot(Vec3.directionFromRotation(0, yBodyRot)) > 0.3) {
                 amount *= 0.4F; // the shield takes most of it
-                playSound(SoundEvents.SHIELD_BLOCK, 0.6F, 1.1F);
+                if (bashSoundCooldown == 0) {
+                    playSound(SoundEvents.SHIELD_BLOCK, 0.6F, 0.95F + random.nextFloat() * 0.2F);
+                    bashSoundCooldown = 10;
+                }
             }
         }
         return super.hurt(source, amount);
@@ -467,18 +502,25 @@ public class Soldier extends PathfinderMob {
         oldAim = aim;
         aim = Mth.clamp(aim + (action() == AIM ? 0.25F : -0.15F), 0F, 1F);
         reloadTime = action() == RELOAD ? reloadTime + 1 : 0;
+        if (!synced) { // a soldier coming into view must not replay old shots
+            synced = true;
+            seenShots = entityData.get(SHOTS);
+            seenBashes = entityData.get(BASHES);
+        }
         if (shotAge < 100) shotAge++;
         if (bashAge < 100) bashAge++;
         if (entityData.get(SHOTS) != seenShots) {
             seenShots = entityData.get(SHOTS);
             shotAge = 0;
             shotEffects();
+            clientShot.accept(this);
         }
         if (entityData.get(BASHES) != seenBashes) {
             seenBashes = entityData.get(BASHES);
             bashAge = 0;
         }
         if (spraying()) {
+            clientSpray.accept(this);
             if (sprayStop > 0) sprayTicks = 0;
             sprayStop = 0;
             sprayTicks = Math.min(sprayTicks + 1, 1000);
@@ -520,7 +562,12 @@ public class Soldier extends PathfinderMob {
 
     /** Changes with every shot, so each muzzle flash looks a little different. */
     public int recoilSeed() {
-        return seenShots;
+        return seenShots >> 1;
+    }
+
+    /** Whether the latest shot ended its burst. */
+    public boolean lastOfBurst() {
+        return (seenShots & 1) == 1;
     }
 
     /** How long a full reload takes, so the animation can be timed to it. */

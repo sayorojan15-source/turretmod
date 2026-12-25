@@ -24,6 +24,7 @@ public class BarracksMenu extends AbstractContainerMenu {
         addDataSlots(data);
     }
 
+    public BlockPos pos() { return pos; }
     public int rank() { return Math.max(1, data.get(0)); }
     public int squad() { return data.get(1); }
     public int points() { return data.get(2); }

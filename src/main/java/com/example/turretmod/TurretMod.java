@@ -23,6 +23,10 @@ import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+
+import java.util.List;
+import java.util.stream.IntStream;
 
 @Mod(TurretMod.MODID)
 public class TurretMod {
@@ -82,6 +86,15 @@ public class TurretMod {
     public static final DeferredHolder<SoundEvent, SoundEvent> PLASMA_SHOT = sound("plasma_shot");
     public static final DeferredHolder<SoundEvent, SoundEvent> FLAME = sound("flame");
     public static final DeferredHolder<SoundEvent, SoundEvent> SHIELD_BASH = sound("shield_bash");
+    public static final DeferredHolder<SoundEvent, SoundEvent> RIFLE_TAIL = sound("rifle_tail");
+    public static final DeferredHolder<SoundEvent, SoundEvent> RIOTER_SHOT = sound("rioter_shot");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ROCKET_SHOT = sound("rocket_shot");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ROCKET_TAIL = sound("rocket_tail");
+    public static final DeferredHolder<SoundEvent, SoundEvent> FLAME_START = sound("flame_start");
+    public static final DeferredHolder<SoundEvent, SoundEvent> FLAME_STOP = sound("flame_stop");
+    /** The relocation voice lines, one event each so the game never repeats one back to back. */
+    public static final List<DeferredHolder<SoundEvent, SoundEvent>> RELOCATION_LINES =
+            IntStream.rangeClosed(1, 9).mapToObj(i -> sound("relocation" + i)).toList();
 
     // High blast resistance so creepers don't instantly delete the turret block.
     public static final DeferredBlock<TurretBlock> TURRET = BLOCKS.registerBlock("minigun_turret", TurretBlock::new,
@@ -151,6 +164,11 @@ public class TurretMod {
         modBus.addListener(this::addToTab);
         modBus.addListener(this::capabilities);
         modBus.addListener(this::attributes);
+        modBus.addListener(this::payloads);
+    }
+
+    private void payloads(RegisterPayloadHandlersEvent event) {
+        event.registrar("1").playToServer(PatrolPayload.TYPE, PatrolPayload.CODEC, PatrolPayload::handle);
     }
 
     private void addToTab(BuildCreativeModeTabContentsEvent event) {

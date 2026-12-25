@@ -40,6 +40,7 @@ public class BarracksBlockEntity extends BlockEntity implements MenuProvider {
     private Direction front = Direction.SOUTH;
     private final List<UUID> squad = new ArrayList<>();
     private final List<BlockPos> points = new ArrayList<>();
+    private int routeVersion; // tells soldiers to start over on a new route
     public int door, oldDoor; // client: ticks left with the door open
 
     public BarracksBlockEntity(BlockPos pos, BlockState state) {
@@ -58,6 +59,7 @@ public class BarracksBlockEntity extends BlockEntity implements MenuProvider {
     public int rank() { return rank; }
     public Direction front() { return front; }
     public List<BlockPos> points() { return points; }
+    public int routeVersion() { return routeVersion; }
 
     public void setFront(Direction direction) {
         front = direction;
@@ -202,13 +204,32 @@ public class BarracksBlockEntity extends BlockEntity implements MenuProvider {
             return;
         }
         points.add(point.immutable());
+        routeVersion++;
         player.displayClientMessage(Component.translatable("message.turretmod.point_added", points.size(), MAX_POINTS), true);
-        setChanged();
+        sync();
     }
 
     public void clearPoints() {
         points.clear();
-        setChanged();
+        routeVersion++;
+        sync();
+    }
+
+    /** Replaces the whole route with columns picked on the rally map. */
+    public void setRoute(List<BlockPos> columns) {
+        if (level == null || level.isClientSide) return;
+        List<BlockPos> route = new ArrayList<>();
+        for (BlockPos column : columns) {
+            if (route.size() >= MAX_POINTS
+                    || !RallyMath.allowed(column.getX() - worldPosition.getX(), column.getZ() - worldPosition.getZ())) continue;
+            BlockPos spot = PatrolSpots.find(level, worldPosition, column.getX(), column.getZ());
+            if (spot != null) route.add(spot);
+        }
+        if (route.isEmpty()) return; // keep the old orders
+        points.clear();
+        points.addAll(route);
+        routeVersion++;
+        sync();
     }
 
     public static void tick(Level level, BlockPos pos, BlockState state, BarracksBlockEntity barracks) {
@@ -265,6 +286,7 @@ public class BarracksBlockEntity extends BlockEntity implements MenuProvider {
         CompoundTag tag = new CompoundTag();
         tag.putInt("Rank", rank);
         tag.putInt("Front", front.get2DDataValue());
+        tag.putLongArray("Points", points.stream().mapToLong(BlockPos::asLong).toArray()); // for the rally map
         return tag;
     }
 

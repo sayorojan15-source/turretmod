@@ -140,13 +140,35 @@
  "pistol_shot": {
   "subtitle": "subtitles.turretmod.pistol_shot",
   "sounds": [
-   "turretmod:pistol_shot"
+   {
+    "name": "turretmod:pistol_shot",
+    "attenuation_distance": 24
+   },
+   {
+    "name": "turretmod:pistol_shot2",
+    "attenuation_distance": 24
+   },
+   {
+    "name": "turretmod:pistol_shot3",
+    "attenuation_distance": 24
+   }
   ]
  },
  "rifle_shot": {
   "subtitle": "subtitles.turretmod.rifle_shot",
   "sounds": [
-   "turretmod:rifle_shot"
+   {
+    "name": "turretmod:rifle_shot",
+    "attenuation_distance": 32
+   },
+   {
+    "name": "turretmod:rifle_shot2",
+    "attenuation_distance": 32
+   },
+   {
+    "name": "turretmod:rifle_shot3",
+    "attenuation_distance": 32
+   }
   ]
  },
  "gun_reload": {
@@ -158,19 +180,156 @@
  "plasma_shot": {
   "subtitle": "subtitles.turretmod.plasma_shot",
   "sounds": [
-   "turretmod:plasma_shot"
+   {
+    "name": "turretmod:plasma_shot",
+    "attenuation_distance": 40
+   }
   ]
  },
  "flame": {
   "subtitle": "subtitles.turretmod.flame",
   "sounds": [
-   "turretmod:flame"
+   {
+    "name": "turretmod:flame",
+    "attenuation_distance": 24,
+    "preload": true
+   }
   ]
  },
  "shield_bash": {
   "subtitle": "subtitles.turretmod.shield_bash",
   "sounds": [
    "turretmod:shield_bash"
+  ]
+ },
+ "rifle_tail": {
+  "subtitle": "subtitles.turretmod.rifle_shot",
+  "sounds": [
+   {
+    "name": "turretmod:rifle_tail1",
+    "attenuation_distance": 32
+   },
+   {
+    "name": "turretmod:rifle_tail2",
+    "attenuation_distance": 32
+   }
+  ]
+ },
+ "rioter_shot": {
+  "subtitle": "subtitles.turretmod.pistol_shot",
+  "sounds": [
+   {
+    "name": "turretmod:rioter_shot1",
+    "attenuation_distance": 24
+   },
+   {
+    "name": "turretmod:rioter_shot2",
+    "attenuation_distance": 24
+   },
+   {
+    "name": "turretmod:rioter_shot3",
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "rocket_shot": {
+  "subtitle": "subtitles.turretmod.rocket_shot",
+  "sounds": [
+   {
+    "name": "turretmod:rocket_shot1",
+    "attenuation_distance": 40
+   },
+   {
+    "name": "turretmod:rocket_shot2",
+    "attenuation_distance": 40
+   },
+   {
+    "name": "turretmod:rocket_shot3",
+    "attenuation_distance": 40
+   }
+  ]
+ },
+ "rocket_tail": {
+  "subtitle": "subtitles.turretmod.rocket_shot",
+  "sounds": [
+   {
+    "name": "turretmod:rocket_tail",
+    "attenuation_distance": 40
+   }
+  ]
+ },
+ "flame_start": {
+  "subtitle": "subtitles.turretmod.flame",
+  "sounds": [
+   {
+    "name": "turretmod:flame_start",
+    "attenuation_distance": 24,
+    "preload": true
+   }
+  ]
+ },
+ "flame_stop": {
+  "subtitle": "subtitles.turretmod.flame",
+  "sounds": [
+   {
+    "name": "turretmod:flame_stop",
+    "attenuation_distance": 24,
+    "preload": true
+   }
+  ]
+ },
+ "relocation1": {
+  "subtitle": "subtitles.turretmod.relocation",
+  "sounds": [
+   "turretmod:voice/relocation1"
+  ]
+ },
+ "relocation2": {
+  "subtitle": "subtitles.turretmod.relocation",
+  "sounds": [
+   "turretmod:voice/relocation2"
+  ]
+ },
+ "relocation3": {
+  "subtitle": "subtitles.turretmod.relocation",
+  "sounds": [
+   "turretmod:voice/relocation3"
+  ]
+ },
+ "relocation4": {
+  "subtitle": "subtitles.turretmod.relocation",
+  "sounds": [
+   "turretmod:voice/relocation4"
+  ]
+ },
+ "relocation5": {
+  "subtitle": "subtitles.turretmod.relocation",
+  "sounds": [
+   "turretmod:voice/relocation5"
+  ]
+ },
+ "relocation6": {
+  "subtitle": "subtitles.turretmod.relocation",
+  "sounds": [
+   "turretmod:voice/relocation6"
+  ]
+ },
+ "relocation7": {
+  "subtitle": "subtitles.turretmod.relocation",
+  "sounds": [
+   "turretmod:voice/relocation7"
+  ]
+ },
+ "relocation8": {
+  "subtitle": "subtitles.turretmod.relocation",
+  "sounds": [
+   "turretmod:voice/relocation8"
+  ]
+ },
+ "relocation9": {
+  "subtitle": "subtitles.turretmod.relocation",
+  "sounds": [
+   "turretmod:voice/relocation9"
   ]
  }
 }
