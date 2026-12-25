@@ -1,78 +1,125 @@
 package com.example.turretmod.client;
 
 import com.example.turretmod.Soldier;
-import com.example.turretmod.TurretMod;
 import com.example.turretmod.UnitType;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import org.joml.Matrix3f;
+import org.joml.Quaternionf;
 
 /**
- * Draws every unit from boxes. The soldier faces +z, so its right hand is on the -x side.
- * Units are pixels, with the feet at zero and the top of the head at 32.
+ * Poses the generated unit models. The soldier faces +z, so its right hand is on the -x side.
+ * Units are model pixels. Weapons are placed first and both arms then reach for them (two bone IK),
+ * so hands stay on grips and handles in every pose.
  */
 public class SoldierRenderer extends EntityRenderer<Soldier> {
-    private static final ResourceLocation SKIN = texture("skin");
-    private static final ResourceLocation CLOTH = texture("cloth");
-    private static final ResourceLocation PANTS = texture("pants");
-    private static final ResourceLocation VEST = texture("vest");
-    private static final ResourceLocation PLATE = texture("armor");
-    private static final ResourceLocation HEAVY = texture("pod_gun");
-    private static final ResourceLocation OLIVE = texture("pod_hull");
-    private static final ResourceLocation ORANGE = texture("pod_trim");
-    private static final ResourceLocation DARK = texture("dark");
-    private static final ResourceLocation STEEL = texture("steel");
-    private static final ResourceLocation LENS = texture("lens");
-    private static final ResourceLocation PLASMA = texture("plasma");
-    private static final ResourceLocation SHIELD = texture("shield");
-    private static final ResourceLocation GLASS = texture("window");
-    private static final ResourceLocation STAR = texture("flash_star");
-    private static final ResourceLocation WARHEAD = texture("warhead");
+    private static final int RIGHT = -1, LEFT = 1;
+    private static final float UPPER = 5F, LOWER = 5.9F;
     private static final int FULL_BRIGHT = 0xF000F0;
-    private final TurretRenderer draw = new TurretRenderer(null);
 
     private PoseStack pose;
     private MultiBufferSource buffers;
     private int light, overlay;
-
-    private static ResourceLocation texture(String name) {
-        return ResourceLocation.fromNamespaceAndPath(TurretMod.MODID, "textures/entity/" + name + ".png");
-    }
+    private String skin;
 
     public SoldierRenderer(EntityRendererProvider.Context context) {
         super(context);
-        shadowRadius = 0.45F;
+        shadowRadius = 0.5F;
     }
 
     @Override
     public ResourceLocation getTextureLocation(Soldier soldier) {
-        return CLOTH;
+        return UnitModels.ATLAS;
     }
 
-    private void box(ResourceLocation texture, float x, float y, float z, float w, float h, float d) {
-        draw.cube(texture, x, y, z, w, h, d, pose, buffers, light, overlay);
+    @Override
+    public boolean shouldRender(Soldier soldier, Frustum frustum, double x, double y, double z) {
+        // Flames reach well past the hitbox, so keep drawing them when the body is off screen.
+        return super.shouldRender(soldier, frustum, x, y, z)
+                || soldier.sprayTicks > 0 && soldier.distanceToSqr(x, y, z) < 32 * 32;
     }
 
-    private void glow(ResourceLocation texture, float x, float y, float z, float w, float h, float d) {
-        draw.cube(texture, x, y, z, w, h, d, pose, buffers, FULL_BRIGHT, overlay);
+    // ---------------- small vector helpers ----------------
+
+    private record V(float x, float y, float z) {
+        V add(V o) { return new V(x + o.x, y + o.y, z + o.z); }
+        V sub(V o) { return new V(x - o.x, y - o.y, z - o.z); }
+        V mul(float s) { return new V(x * s, y * s, z * s); }
+        float dot(V o) { return x * o.x + y * o.y + z * o.z; }
+        float length() { return Mth.sqrt(dot(this)); }
+        V unit() { float l = length(); return l < 1.0E-4F ? new V(0, -1, 0) : mul(1F / l); }
+        V cross(V o) { return new V(y * o.z - z * o.y, z * o.x - x * o.z, x * o.y - y * o.x); }
+        V lerp(V o, float t) { return add(o.sub(this).mul(t)); }
+        V rotX(float deg) {
+            float c = Mth.cos(deg * Mth.DEG_TO_RAD), s = Mth.sin(deg * Mth.DEG_TO_RAD);
+            return new V(x, y * c - z * s, y * s + z * c);
+        }
+        V rotY(float deg) {
+            float c = Mth.cos(deg * Mth.DEG_TO_RAD), s = Mth.sin(deg * Mth.DEG_TO_RAD);
+            return new V(x * c + z * s, y, -x * s + z * c);
+        }
+        V rotZ(float deg) {
+            float c = Mth.cos(deg * Mth.DEG_TO_RAD), s = Mth.sin(deg * Mth.DEG_TO_RAD);
+            return new V(x * c - y * s, x * s + y * c, z);
+        }
     }
 
-    /** Moves the origin to a joint, in pixels. */
-    private void joint(float x, float y, float z) {
+    /** Where a weapon sits. Positive pitch tips the muzzle down, positive yaw turns it towards the left hand. */
+    private record Held(V at, float pitch, float yaw, float roll) {
+        V point(float x, float y, float z) {
+            return new V(x, y, z).rotZ(roll).rotX(pitch).rotY(yaw).add(at);
+        }
+    }
+
+    /** Everything that decides the stance for one frame. */
+    private static final class Pose {
+        float hipY, hipZ, lean, twist, roll, stepF, stepB, headTurn, headNod;
+    }
+
+    private static float smooth(float t) {
+        t = Mth.clamp(t, 0F, 1F);
+        return t * t * (3F - 2F * t);
+    }
+
+    /** 0 before a, rising to 1 at b. */
+    private static float ramp(float t, float a, float b) {
+        return smooth((t - a) / (b - a));
+    }
+
+    private void part(String name) {
+        UnitModels.draw(name, pose, buffers, light, overlay);
+    }
+
+    /** Body parts may differ left and right. */
+    private void limb(String name, int side) {
+        String sided = skin + "_" + name + (side == LEFT ? "_l" : "_r");
+        part(UnitModels.has(sided) ? sided : skin + "_" + name);
+    }
+
+    private void joint(V at) {
         pose.pushPose();
-        pose.translate(x / 16F, y / 16F, z / 16F);
+        pose.translate(at.x / 16F, at.y / 16F, at.z / 16F);
     }
 
     private void turnX(float degrees) { pose.mulPose(Axis.XP.rotationDegrees(degrees)); }
     private void turnY(float degrees) { pose.mulPose(Axis.YP.rotationDegrees(degrees)); }
     private void turnZ(float degrees) { pose.mulPose(Axis.ZP.rotationDegrees(degrees)); }
+
+    private void hold(Held held) {
+        joint(held.at);
+        turnY(held.yaw);
+        turnX(held.pitch);
+        turnZ(held.roll);
+    }
+
+    // ---------------- the frame ----------------
 
     @Override
     public void render(Soldier soldier, float entityYaw, float partial, PoseStack stack, MultiBufferSource source,
@@ -84,329 +131,474 @@ public class SoldierRenderer extends EntityRenderer<Soldier> {
 
         UnitType unit = soldier.unit();
         int rank = soldier.rank();
+        skin = switch (unit) {
+            case SCOUT -> rank >= 3 ? "scout3" : rank == 2 ? "scout2" : "scout1";
+            case TROOPER -> "trooper";
+            case RIOTER -> "rioter";
+            case RAIL -> "rail";
+            case FLAME -> "flame";
+        };
         float bodyYaw = Mth.rotLerp(partial, soldier.yBodyRotO, soldier.yBodyRot);
-        float headYaw = Mth.clamp(Mth.wrapDegrees(Mth.rotLerp(partial, soldier.yHeadRotO, soldier.yHeadRot) - bodyYaw), -60F, 60F);
-        float headPitch = Mth.lerp(partial, soldier.xRotO, soldier.getXRot());
-        float aim = Mth.lerp(partial, soldier.oldAim, soldier.aim);
-        float time = soldier.tickCount + partial;
+        float headYaw = Mth.clamp(Mth.wrapDegrees(Mth.rotLerp(partial, soldier.yHeadRotO, soldier.yHeadRot) - bodyYaw), -55F, 55F);
+        float headPitch = Mth.clamp(Mth.lerp(partial, soldier.xRotO, soldier.getXRot()), -45F, 45F);
+        float aim = smooth(Mth.lerp(partial, soldier.oldAim, soldier.aim));
+        float time = soldier.tickCount + partial + (soldier.getId() % 17) * 7;
         float walk = soldier.walkAnimation.position(partial);
-        float stride = Math.min(1F, soldier.walkAnimation.speed(partial));
-        float swing = Mth.cos(walk * 0.6662F) * 45F * stride;
-        float breathe = Mth.sin(time * 0.09F) * 0.25F;
-        float recoil = soldier.recoil > 0 ? (soldier.recoil - partial) / 4F : 0F;
-        float bash = soldier.bashTime > 0 ? Mth.sin((1F - (soldier.bashTime - partial) / 8F) * (float) Math.PI) : 0F;
+        float stride = Math.min(1F, soldier.walkAnimation.speed(partial) * 1.8F);
+        float shot = soldier.shotAge + partial;          // ticks since the last shot
+        float bashAge = soldier.bashAge + partial;
         float reload = soldier.reloadTime > 0
                 ? Mth.clamp((soldier.reloadTime + partial) / soldier.reloadLength(), 0F, 1F) : -1F;
-        // Smoothly in and out of the reload pose
-        float tuck = reload < 0 ? 0F : Mth.clamp(Math.min(reload * 6F, (1F - reload) * 6F), 0F, 1F);
+        float tuck = reload < 0 ? 0F : Math.min(1F, Math.min(ramp(reload, 0F, 0.12F), 1F - ramp(reload, 0.86F, 1F)));
+        float spray = soldier.spraying() ? ramp(soldier.sprayTicks + partial, 0F, 5F) : 0F;
+
+        // Heavier guns take longer to settle.
+        float settle = switch (unit) {
+            case RAIL -> 4.5F;
+            case TROOPER -> 2.6F;
+            default -> 1.4F;
+        };
+        float kick = shot < 1F ? shot : (float) Math.exp(-(shot - 1F) / settle);
+        if (soldier.shotAge > 60) kick = 0F;
+
+        // Bash: draw back, slam, hold a moment, recover.
+        float windup = 0F, slam = 0F;
+        if (bashAge < 16F) {
+            windup = ramp(bashAge, 0F, 4F) * (1F - ramp(bashAge, 4F, 6F));
+            slam = ramp(bashAge, 4F, 6F) * (1F - ramp(bashAge, 9F, 16F));
+        }
+
+        float phase = walk * 0.6662F;
+        float breath = Mth.sin(time * 0.08F);
+        float sway = Mth.sin(time * 0.035F);
+
+        // Stance for each unit
+        float crouch, legSwing, knee, leanIdle, leanWalk, rollWalk, stance, lift;
+        switch (unit) {
+            case TROOPER -> { crouch = 16; legSwing = 26; knee = 34; leanIdle = 24; leanWalk = 28; rollWalk = 4; stance = 4; lift = .5F; }
+            case RIOTER -> { crouch = 14; legSwing = 46; knee = 68; leanIdle = 9; leanWalk = 22; rollWalk = 2.5F; stance = 3.5F; lift = 1.1F; }
+            case RAIL -> { crouch = 9; legSwing = 28; knee = 40; leanIdle = 2; leanWalk = 6; rollWalk = 3.5F; stance = 3.5F; lift = .9F; }
+            case FLAME -> { crouch = 12; legSwing = 23; knee = 28; leanIdle = 9; leanWalk = 13; rollWalk = 6; stance = 4.5F; lift = .6F; }
+            default -> { crouch = 4; legSwing = 40; knee = 58; leanIdle = 2; leanWalk = 8; rollWalk = 1.5F; stance = 1F; lift = .7F; }
+        }
+
+        Pose p = new Pose();
+        p.lean = Mth.lerp(stride, leanIdle, leanWalk) + breath * 0.8F;
+        p.roll = Mth.cos(phase) * rollWalk * stride + sway * 0.6F * (1F - stride);
+        p.twist = Mth.sin(phase) * 5F * stride * (1F - aim);
+
+        // Braced feet when fighting
+        float brace = Math.max(aim, spray) * (1F - stride);
+        p.stepF = brace * (unit == UnitType.SCOUT ? 9F : 16F) + slam * 30F - windup * 6F;
+        p.stepB = brace * (unit == UnitType.SCOUT ? 9F : 14F) + slam * 24F - windup * 4F;
+
+        // Long guns are fired with the left shoulder forward.
+        switch (unit) {
+            case SCOUT -> p.twist += rank >= 2 ? Mth.lerp(aim, -10F, -28F) : -4F * aim;
+            case TROOPER -> p.twist += -20F;
+            case RAIL -> { p.twist += Mth.lerp(aim, -12F, -26F) + kick * 9F; p.lean -= kick * 13F; p.hipZ -= kick * 1.6F; }
+            case FLAME -> { p.twist += -28F + Mth.sin(time * 0.17F) * 7F * spray; p.lean += spray * 6F; crouch += spray * 8F; }
+            case RIOTER -> { p.twist += windup * 24F - slam * 22F; p.lean += slam * 18F - windup * 10F; p.hipZ += slam * 4.5F - windup * 2F; }
+        }
+        if (unit == UnitType.TROOPER) { p.lean += tuck * 7F - kick * 9F; p.hipZ -= kick; }
+        if (unit == UnitType.SCOUT) p.lean -= kick * 3F;
+
+        // Legs: work out the angles, then drop the hips so the lower foot rests on the ground.
+        float[] thigh = new float[2], shin = new float[2];
+        float lowest = 0F;
+        for (int i = 0; i < 2; i++) {
+            float cycle = phase + i * (float) Math.PI;
+            float forward = crouch * 0.8F + Mth.sin(cycle) * legSwing * stride + (i == 1 ? p.stepF : -p.stepB);
+            float bend = crouch * 1.6F + Math.max(0F, Mth.cos(cycle)) * knee * stride + 6F * stride
+                    + (i == 1 ? p.stepF * 0.8F : p.stepB * 0.2F);
+            thigh[i] = forward;
+            shin[i] = bend;
+            float height = 6F * Mth.cos(forward * Mth.DEG_TO_RAD) + 6F * Mth.cos((forward - bend) * Mth.DEG_TO_RAD);
+            lowest = Math.max(lowest, height);
+        }
+        p.hipY = lowest + Math.abs(Mth.sin(phase)) * lift * stride;
 
         pose.pushPose();
         turnY(-bodyYaw);
-        if (soldier.deathTime > 0) { // topple over backwards
+        if (soldier.deathTime > 0) {
             float fall = Math.min(1F, Mth.sqrt((soldier.deathTime + partial - 1F) / 20F * 1.6F));
             turnX(-90F * fall);
         }
-        float scale = unit == UnitType.RIOTER ? 0.99F : 0.94F;
+        float scale = unit == UnitType.RIOTER || unit == UnitType.RAIL ? 0.99F : unit == UnitType.FLAME ? 0.97F : 0.94F;
         pose.scale(scale, scale, scale);
 
-        legs(unit, rank, swing);
+        for (int i = 0; i < 2; i++) {
+            int side = i == 0 ? RIGHT : LEFT;
+            joint(new V(side * 2.15F, p.hipY, p.hipZ * 0.5F));
+            turnZ(side * stance);
+            turnY(side * stance);
+            turnX(-thigh[i]);
+            limb("thigh", side);
+            joint(new V(0, -6, 0));
+            turnX(shin[i]);
+            limb("shin", side);
+            pose.popPose();
+            pose.popPose();
+        }
 
-        // Upper body bobs with the stride and leans into shots and bashes
-        joint(0, 12 + Math.abs(Mth.sin(walk * 0.6662F)) * 0.8F * stride, 0);
-        turnX(bash * 18F - recoil * 4F + aim * 3F);
-        joint(0, -12, 0);
-        torso(unit, rank, time);
-        head(unit, rank, headYaw, headPitch * (1F - tuck), breathe);
+        // From here on the origin is the hips.
+        joint(new V(0, p.hipY, p.hipZ));
 
-        // Where the weapon points: low when idle, along the line of sight when aiming
-        float angle = Mth.lerp(aim, 38F, headPitch) - recoil * 9F + tuck * 28F;
+        pose.pushPose();
+        turnY(p.twist);
+        turnZ(p.roll);
+        turnX(p.lean);
+        part(skin + "_torso");
+        joint(new V(0, 12 + breath * 0.15F, 0));
+        float look = 1F - tuck;
+        float idleLook = (1F - aim) * (1F - stride) * Mth.sin(time * 0.023F) * 12F;
+        turnY(-headYaw * look - p.twist + idleLook);
+        turnZ(-p.roll * 0.6F);
+        turnX(headPitch * look + tuck * 14F - p.lean * 0.85F);
+        part(skin + "_head");
+        pose.popPose();
+        pose.popPose();
+
+        V[] shoulder = new V[2];
+        for (int i = 0; i < 2; i++) {
+            int side = i == 0 ? RIGHT : LEFT;
+            float wide = unit == UnitType.RAIL || unit == UnitType.FLAME ? 6.2F : 5.6F;
+            shoulder[i] = new V(side * wide, 10.2F + breath * 0.25F, 0).rotX(p.lean).rotZ(p.roll).rotY(p.twist);
+        }
+
+        float bounce = Mth.sin(phase * 2F) * 0.45F * stride + breath * 0.18F;
+        Frame c = new Frame(soldier, shoulder, aim, headPitch, kick, shot, reload, tuck, time, bounce, stride, partial);
         switch (unit) {
             case SCOUT -> {
-                if (rank >= 2) rifle(rank, angle, recoil, reload, tuck, breathe);
-                else pistol(angle, recoil, reload, tuck, swing, aim, breathe);
+                if (rank >= 2) rifle(c, rank);
+                else pistol(c);
             }
-            case RIOTER -> riot(angle, recoil, reload, tuck, bash, breathe);
-            case TROOPER -> launcher(soldier, angle, recoil, reload, tuck, aim, breathe);
-            case RAIL -> railgun(angle, recoil, reload, tuck, time, breathe);
-            case FLAME -> flamer(soldier, angle, reload, tuck, time, breathe);
+            case RIOTER -> riot(c, windup, slam);
+            case TROOPER -> launcher(c);
+            case RAIL -> railgun(c);
+            case FLAME -> flamer(c, spray);
         }
-        pose.popPose();
-        pose.popPose();
+        pose.popPose(); // hips
         pose.popPose();
 
         if (soldier.getHealth() < soldier.getMaxHealth() && soldier.isAlive()) healthBar(soldier);
         super.render(soldier, entityYaw, partial, stack, source, packedLight);
     }
 
-    private void legs(UnitType unit, int rank, float swing) {
-        boolean armored = unit != UnitType.SCOUT || rank >= 3;
-        for (int side = -1; side <= 1; side += 2) {
-            joint(side * 2F, 12, 0);
-            turnX(side * swing);
-            box(PANTS, -1.9F, -12, -2, 3.8F, 12, 4);
-            box(DARK, -2.1F, -12, -2.2F, 4.2F, 3.5F, 4.8F); // boots
-            if (armored) {
-                box(unit == UnitType.FLAME ? OLIVE : PLATE, -1.6F, -7.5F, 1.8F, 3.2F, 3, 0.8F); // knee pad
-                box(VEST, side * 1.6F - 0.6F, -5, -1.2F, 1.2F, 3.5F, 2.4F);
-            }
+    private record Frame(Soldier soldier, V[] shoulder, float aim, float headPitch, float kick, float shot,
+                        float reload, float tuck, float time, float bounce, float stride, float partial) {}
+
+    // ---------------- arms ----------------
+
+    /** Draws an arm from its shoulder so the fist lands on the target. */
+    private void reach(Frame c, int side, V target) {
+        V from = c.shoulder[side == RIGHT ? 0 : 1];
+        V to = target.sub(from);
+        float length = Mth.clamp(to.length(), Math.abs(UPPER - LOWER) + 0.3F, UPPER + LOWER - 0.02F);
+        V n = to.unit();
+        float cos = Mth.clamp((UPPER * UPPER + length * length - LOWER * LOWER) / (2F * UPPER * length), -1F, 1F);
+        V pole = new V(side * 0.75F, -0.7F, -0.45F);
+        V out = pole.sub(n.mul(pole.dot(n))).unit();
+        V elbow = from.add(n.mul(UPPER * cos)).add(out.mul(UPPER * Mth.sqrt(1F - cos * cos)));
+        V hand = from.add(n.mul(length));
+        bone(from, elbow.sub(from).unit(), "uparm", side);
+        bone(elbow, hand.sub(elbow).unit(), "forearm", side);
+    }
+
+    private void bone(V at, V direction, String name, int side) {
+        V y = direction.mul(-1F);
+        V x = new V(1, 0, 0);
+        x = x.sub(y.mul(x.dot(y))).unit();
+        V z = x.cross(y);
+        joint(at);
+        pose.mulPose(new Quaternionf().setFromNormalized(new Matrix3f(x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z)));
+        limb(name, side);
+        pose.popPose();
+    }
+
+    // ---------------- weapons ----------------
+
+    private void flash(float x, float y, float z, float size, float shot, int kind, int seed) {
+        if (shot >= 2.6F) return;
+        float fade = 1F - shot / 3.2F;
+        Quaternionf camera = entityRenderDispatcher.cameraOrientation();
+        float roll = Effects.hash(seed) * 360F;
+        Effects.tongue(pose, buffers, x, y, z, size * 1.5F * fade, size * 0.7F * fade, roll, kind);
+        Effects.sprite(pose, buffers, camera, x, y, z + 1.2F, size * 2F * fade, 0, 4 + kind, 2, 210);
+        Effects.sprite(pose, buffers, camera, x, y, z + 1F, size * fade, roll, kind * 2 + (seed & 1), 2, 255);
+    }
+
+    private void pistol(Frame c) {
+        Held idle = new Held(new V(-1F, 4.4F + c.bounce, 6.2F), 30F, 6F, 0F);
+        Held aimed = new Held(new V(-0.9F, 9.6F + c.bounce * 0.4F, 8F - c.kick * 1.6F), c.headPitch - c.kick * 22F, 0F, 0F);
+        Held gun = blend(idle, aimed, c.aim);
+        if (c.tuck > 0) gun = blend(gun, new Held(new V(-2F, 7F, 6.5F), -28F, 14F, 22F), c.tuck);
+
+        V support = gun.point(0.8F, -1.8F, 0.2F);
+        boolean magazine = false;
+        if (c.reload >= 0) { // fetch a fresh magazine from the belt and slap it in
+            V belt = new V(4.5F, 0.5F, 3.5F);
+            V well = gun.point(0, -4.2F, 0);
+            if (c.reload < 0.35F) support = support.lerp(belt, ramp(c.reload, 0.08F, 0.35F));
+            else if (c.reload < 0.68F) {
+                support = belt.lerp(well, ramp(c.reload, 0.35F, 0.66F));
+                magazine = true;
+            } else support = well.lerp(support, ramp(c.reload, 0.72F, 0.88F));
+        }
+        reach(c, RIGHT, gun.point(0, -1.2F, 0));
+        reach(c, LEFT, support);
+        hold(gun);
+        part("w_pistol");
+        flash(0, 1.7F, 5.6F, 6F, c.shot, 0, c.soldier.recoilSeed());
+        pose.popPose();
+        if (magazine) {
+            joint(support.add(new V(0, 0.8F, 0.6F)));
+            part("w_cell");
             pose.popPose();
         }
     }
 
-    private void torso(UnitType unit, int rank, float time) {
-        box(CLOTH, -4, 12, -2, 8, 12, 4);
-        box(DARK, -4.2F, 12, -2.2F, 8.4F, 1.6F, 4.4F); // belt
-        ResourceLocation vest = switch (unit) {
-            case SCOUT -> rank >= 3 ? PLATE : VEST;
-            case TROOPER -> OLIVE;
-            case RIOTER -> HEAVY;
-            case RAIL -> PLATE;
-            case FLAME -> HEAVY;
-        };
-        box(vest, -4.4F, 15, -2.6F, 8.8F, 8, 5.2F);
-        for (int i = -1; i <= 1; i++) box(DARK, i * 2.8F - 1, 15.4F, 2.5F, 2, 3, 1); // pouches
+    private void rifle(Frame c, int rank) {
+        Held idle = new Held(new V(-3.6F, 5.8F + c.bounce, 4.8F), 20F, 42F, 0F);
+        Held aimed = new Held(new V(-1.8F, 8.3F + c.bounce * 0.4F, 5.4F - c.kick * 1.3F), c.headPitch - c.kick * 7F, 0F, 0F);
+        Held gun = blend(idle, aimed, c.aim);
+        if (c.tuck > 0) gun = blend(gun, new Held(new V(-2.6F, 6.4F, 5F), -18F, 28F, -20F), c.tuck);
 
-        if (unit == UnitType.SCOUT && rank >= 3 || unit == UnitType.RIOTER || unit == UnitType.RAIL) {
-            for (int side = -1; side <= 1; side += 2) {
-                box(vest, side * 5F - 2.6F, 22, -2.8F, 5.2F, 2.8F, 5.6F); // shoulder plates
-            }
-            box(vest, -3, 23.2F, -2.8F, 6, 1.4F, 5.6F); // collar
+        V support = gun.point(0.3F, -0.4F, 5.6F);
+        if (c.reload >= 0) {
+            V belt = new V(4.5F, 0.5F, 3.5F);
+            V well = gun.point(0, -4.5F, 3.6F);
+            if (c.reload < 0.3F) support = support.lerp(well, ramp(c.reload, 0.1F, 0.28F));
+            else if (c.reload < 0.5F) support = well.lerp(belt, ramp(c.reload, 0.3F, 0.48F));
+            else if (c.reload < 0.72F) support = belt.lerp(well, ramp(c.reload, 0.52F, 0.7F));
+            else support = well.lerp(support, ramp(c.reload, 0.74F, 0.9F));
         }
-        if (unit == UnitType.SCOUT) {
-            box(VEST, -3, 15, -4.8F, 6, 7, 2.2F); // backpack
-            if (rank >= 3) glow(LENS, -3.2F, 20.5F, 2.7F, 1, 1, 0.3F);
-        }
-        if (unit == UnitType.TROOPER) { // spare rockets on the back
-            box(OLIVE, -3.5F, 14, -5.4F, 7, 9, 3);
-            for (int i = 0; i < 3; i++) box(WARHEAD, -2.8F + i * 2.2F, 23, -4.6F, 1.4F, 2.4F, 1.4F);
-        }
-        if (unit == UnitType.RAIL) {
-            box(HEAVY, -3, 15, -5.2F, 6, 8, 2.6F);
-            float pulse = 0.5F + Mth.sin(time * 0.2F) * 0.3F;
-            glow(PLASMA, -1.5F, 17, -5.6F - pulse * 0.3F, 3, 4, 0.4F);
-            glow(PLASMA, -1.2F, 17.5F, 2.7F, 2.4F, 2.4F, 0.3F);
-        }
-        if (unit == UnitType.FLAME) { // twin fuel tanks
-            for (int side = -1; side <= 1; side += 2) {
-                box(ORANGE, side * 2.2F - 1.8F, 13, -6.4F, 3.6F, 10, 3.8F);
-                box(STEEL, side * 2.2F - 1, 23, -5.6F, 2, 1.6F, 2.2F);
-            }
-            box(DARK, -4, 17, -3.4F, 8, 1.4F, 1);
-        }
+        reach(c, RIGHT, gun.point(0, -1.3F, 0));
+        reach(c, LEFT, support);
+        hold(gun);
+        part("w_rifle");
+        if (rank >= 3) part("w_scope");
+        flash(0, 1.45F, 16.2F, 8F, c.shot, 0, c.soldier.recoilSeed());
+        pose.popPose();
     }
 
-    private void head(UnitType unit, int rank, float yaw, float pitch, float breathe) {
-        joint(0, 24 + breathe * 0.4F, 0);
-        turnY(-yaw);
-        turnX(pitch);
-        box(SKIN, -4, 0, -4, 8, 8, 8);
-        for (int side = -1; side <= 1; side += 2) box(DARK, side * 1.8F - 0.6F, 3.6F, 3.95F, 1.2F, 1, 0.15F);
+    private void riot(Frame c, float windup, float slam) {
+        // Shield: planted in front, tucked closer on the run, drawn back and then driven forward.
+        V at = new V(1.8F, 1.6F + c.bounce * 1.5F + slam * 2.5F - windup, 9F + c.aim * 0.3F - c.stride * 0.3F
+                - windup * 2.8F + slam * 6.5F);
+        Held shield = new Held(at, c.stride * 7F - slam * 13F + windup * 6F, -7F + c.aim * 5F + windup * 18F - slam * 12F,
+                c.stride * Mth.sin(c.time * 0.5F) * 1.5F);
 
-        switch (unit) {
-            case SCOUT -> {
-                if (rank < 3) { // soft cap, or a helmet once promoted
-                    ResourceLocation hat = rank == 2 ? OLIVE : VEST;
-                    box(hat, -4.3F, 5.6F, -4.3F, 8.6F, 3, 8.6F);
-                    box(hat, -3.5F, 5.6F, 4.2F, 7, 0.8F, 2);
-                    if (rank == 2) box(hat, -4.4F, 3, -4.4F, 8.8F, 3, 4);
-                } else {
-                    box(PLATE, -4.6F, 5, -4.6F, 9.2F, 4, 9.2F);
-                    box(PLATE, -4.7F, 1.5F, -4.7F, 9.4F, 4, 5);
-                    box(DARK, -4.2F, 0, 2, 8.4F, 2.6F, 2.4F); // face wrap
-                    // Night vision goggles with red lenses
-                    box(DARK, -3.8F, 3, 4, 7.6F, 2.4F, 0.8F);
-                    for (int side = -1; side <= 1; side += 2) {
-                        box(HEAVY, side * 1.9F - 1.2F, 2.9F, 4.6F, 2.4F, 2.6F, 2);
-                        glow(LENS, side * 1.9F - 0.8F, 3.4F, 6.6F, 1.6F, 1.6F, 0.3F);
-                    }
-                }
-            }
-            case TROOPER -> {
-                box(OLIVE, -4.5F, 5, -4.5F, 9, 4, 9);
-                box(OLIVE, -4.7F, 2, -4.7F, 9.4F, 3.5F, 5);
-                box(DARK, -4.6F, 4.8F, 3.4F, 9.2F, 0.9F, 1.4F);
-            }
-            case RIOTER -> {
-                box(HEAVY, -4.8F, 4.5F, -4.8F, 9.6F, 5, 9.6F);
-                box(HEAVY, -4.9F, 0.5F, -4.9F, 9.8F, 4.5F, 6);
-                box(GLASS, -4.4F, 1.6F, 4.6F, 8.8F, 3.6F, 0.5F); // visor
-                box(HEAVY, -4.6F, 5.1F, 4.4F, 9.2F, 1, 1);
-            }
-            case RAIL -> {
-                box(PLATE, -4.6F, -0.4F, -4.6F, 9.2F, 9.2F, 9.2F);
-                glow(PLASMA, -3.6F, 3.2F, 4.6F, 7.2F, 1.4F, 0.3F);
-                box(HEAVY, -1, 8.6F, -4, 2, 1.4F, 7);
-            }
-            case FLAME -> {
-                box(OLIVE, -4.5F, 3.5F, -4.5F, 9, 5.5F, 9);
-                box(DARK, -3.6F, 0, 3.6F, 7.2F, 3.4F, 1.4F); // gas mask
-                box(STEEL, -1.4F, 0.2F, 5, 2.8F, 2.4F, 1.4F);
-                for (int side = -1; side <= 1; side += 2) {
-                    glow(ORANGE, side * 2F - 1.1F, 3.6F, 4.5F, 2.2F, 1.8F, 0.4F);
-                }
-            }
+        Held idle = new Held(new V(-7.4F, 3.4F + c.bounce, 3.8F - c.stride * Mth.sin(c.time * 0.55F) * 1.5F), 48F, -4F, 0F);
+        Held aimed = new Held(new V(-7.2F, 8.8F, 8.2F - c.kick * 1.6F), c.headPitch - c.kick * 20F, 2F, 0F);
+        Held gun = blend(idle, aimed, c.aim);
+        V belt = new V(-5F, 0.5F, 4F);
+        V hand = gun.point(0, -1.2F, 0);
+        if (c.tuck > 0) hand = hand.lerp(belt, c.tuck);
+
+        reach(c, RIGHT, hand);
+        reach(c, LEFT, shield.point(0, 1.5F, -3F));
+        hold(c.tuck > 0.5F ? new Held(hand.add(new V(0, 1.2F, 0)), 70F, 0F, 0F) : gun);
+        part("w_pistol");
+        flash(0, 1.7F, 5.6F, 6F, c.shot, 0, c.soldier.recoilSeed());
+        pose.popPose();
+        hold(shield);
+        part("w_shield");
+        // A burst of sparks as the plate connects
+        float age = c.soldier.bashAge + c.partial;
+        if (age >= 5F && age < 9F) {
+            float grow = (age - 5F) / 4F;
+            Quaternionf camera = entityRenderDispatcher.cameraOrientation();
+            Effects.sprite(pose, buffers, camera, 0, 1, 2.5F, 10F + grow * 18F, grow * 40F, 1, 2, (int) (230 * (1F - grow)));
         }
         pose.popPose();
     }
 
-    /** An arm hanging from the shoulder, swung forward by "raise" degrees and inward by "inward". */
-    private void arm(int side, float raise, float inward, float breathe, ResourceLocation sleeve) {
-        joint(side * 6F, 22 + breathe * 0.3F, 0);
-        turnY(-side * inward);
-        turnX(-raise);
-        box(sleeve, -1.9F, -6, -1.9F, 3.8F, 8, 3.8F);
-        box(DARK, -1.8F, -8.4F, -1.8F, 3.6F, 2.6F, 3.6F); // glove
-        box(SKIN, -1.7F, -10, -1.7F, 3.4F, 1.6F, 3.4F);
+    private void launcher(Frame c) {
+        Held idle = new Held(new V(-3.7F, 1.8F + c.bounce * 1.3F, 8F), 10F, 3F, -3F);
+        Held aimed = new Held(new V(-3.6F, 3.2F + c.bounce * 0.5F, 8F - c.kick * 2.8F), c.headPitch - c.kick * 13F, 0F, 0F);
+        Held gun = blend(idle, aimed, c.aim);
+        if (c.tuck > 0) gun = blend(gun, new Held(new V(-3.6F, 2F, 8F), -24F, 12F, -14F), c.tuck);
+
+        V support = gun.point(4.8F, 3.9F, 4.8F);
+        V rocket = null;
+        int loaded = 4;
+        if (c.reload >= 0) { // four rockets, one at a time, pushed in from the rear
+            float each = Mth.clamp((c.reload - 0.1F) / 0.78F, 0F, 0.999F) * 4F;
+            float t = each - (int) each;
+            loaded = c.reload < 0.1F ? 0 : (int) each;
+            V pack = new V(8F, 5F, 0F);
+            V breech = gun.point(3.2F, 4F, -6F);
+            V feed = t < 0.45F ? breech.lerp(pack, ramp(t, 0F, 0.45F)) : pack.lerp(breech, ramp(t, 0.5F, 0.95F));
+            boolean loading = c.reload > 0.1F && c.reload < 0.88F;
+            support = support.lerp(feed, c.tuck);
+            if (loading && t > 0.45F) rocket = feed;
+            if (c.reload >= 0.88F) loaded = 4;
+        }
+        reach(c, RIGHT, gun.point(0, -1F, 0));
+        reach(c, LEFT, support);
+        hold(gun);
+        part("w_launcher");
+        // Only the tubes that still hold a rocket show a red nose.
+        for (int i = 0; i < loaded && c.reload >= 0; i++) warhead(i);
+        if (c.reload < 0) part("w_warheads");
+        if (c.shot < 5F && c.soldier.shotAge < 60) {
+            int seed = c.soldier.recoilSeed();
+            float x = seed % 2 == 0 ? -1.7F : 1.7F, y = (seed / 2) % 2 == 0 ? 2.7F : 6.1F;
+            flash(x, y, 10.5F, 12F, c.shot, 0, seed);
+            if (c.shot < 2.6F) { // backblast out of the rear
+                Effects.tongue(pose, buffers, x, y, -5.8F, -13F * (1F - c.shot / 3F), 6F, Effects.hash(seed) * 90F, 0);
+            }
+            Quaternionf camera = entityRenderDispatcher.cameraOrientation();
+            for (int i = 0; i < 4; i++) { // smoke rolling off both ends
+                float grow = c.shot / 5F;
+                float back = i < 2 ? -8F - grow * 12F - i * 4F : 11F + grow * 5F + (i - 2) * 3F;
+                Effects.sprite(pose, buffers, camera, x + (Effects.hash(seed + i) - .5F) * 7F, y + grow * 4F, back,
+                        5F + grow * 10F, i * 90F, 1 + (int) (grow * 5F), 1, (int) (220 * (1F - grow)));
+            }
+        }
         pose.popPose();
+        if (rocket != null) {
+            joint(rocket.add(new V(-1F, 0.5F, 1.5F)));
+            turnX(gun.pitch);
+            turnY(gun.yaw);
+            part("w_rocket");
+            pose.popPose();
+        }
     }
 
-    private void muzzleFlash(float z, float size, float recoil) {
-        if (recoil > 0.45F) glow(STAR, -size / 2, -size / 2, z, size, size, 0);
+    private void warhead(int tube) {
+        part("w_warhead" + tube);
     }
 
-    private void pistol(float angle, float recoil, float reload, float tuck, float swing, float aim, float breathe) {
-        arm(-1, 90F - angle, 14F * aim, breathe, CLOTH);
-        // The off hand swings freely until it is needed for a reload
-        float off = reload >= 0 ? 55F + Mth.sin(reload * (float) Math.PI * 4F) * 30F : -swing * 0.8F * (1F - aim);
-        arm(1, off, reload >= 0 ? 34F : 0F, breathe, CLOTH);
-        joint(-6 + 2.2F * aim, 22, 0);
-        turnX(angle);
-        float z = 9 - recoil * 1.6F;
-        box(HEAVY, -0.8F, -0.6F, z, 1.6F, 1.8F, 5);
-        box(DARK, -0.7F, -2.8F, z + 0.3F, 1.4F, 2.4F, 1.6F);
-        if (reload >= 0 && reload < 0.5F) box(STEEL, -0.6F, -3 - reload * 14, z + 0.4F, 1.2F, 2.2F, 1.2F);
-        muzzleFlash(z + 5.4F, 5, recoil);
-        pose.popPose();
-    }
+    private void railgun(Frame c) {
+        Held idle = new Held(new V(-3.6F, 5.8F + c.bounce * 1.4F, 4.6F), 15F, 38F, 0F);
+        Held aimed = new Held(new V(-1.4F, 8F + c.bounce * 0.4F, 5F - c.kick * 3.2F), c.headPitch - c.kick * 24F, 0F, -c.kick * 5F);
+        Held gun = blend(idle, aimed, c.aim);
+        if (c.tuck > 0) gun = blend(gun, new Held(new V(-2.6F, 6F, 4.8F), -20F, 26F, 30F), c.tuck);
 
-    private void rifle(int rank, float angle, float recoil, float reload, float tuck, float breathe) {
-        ResourceLocation sleeve = rank >= 3 ? PLATE : CLOTH;
-        arm(-1, 90F - angle - 18F, 20F, breathe, sleeve);
-        float pump = reload >= 0 ? Mth.sin(Math.min(1F, reload * 1.3F) * (float) Math.PI * 2F) * 35F : 0F;
-        arm(1, 90F - angle - 4F - pump, 42F, breathe, sleeve);
-        joint(-3, 21.5F + breathe * 0.3F, 0);
-        turnX(angle);
-        float z = 4 - recoil * 1.4F;
-        box(rank >= 3 ? DARK : OLIVE, -1, -1.6F, z, 2, 3.2F, 4);  // stock
-        box(HEAVY, -1.2F, -1, z + 4, 2.4F, 2.8F, 6);              // receiver
-        box(DARK, -0.5F, 0, z + 10, 1, 1, 6);                     // barrel
-        box(STEEL, -0.7F, -0.2F, z + 15, 1.4F, 1.4F, 1.4F);
-        box(DARK, -0.6F, -3, z + 4.5F, 1.2F, 2, 1.4F);            // grip
-        if (reload < 0 || reload > 0.55F) box(DARK, -0.8F, -4, z + 7.4F, 1.6F, 3, 2);
-        else if (reload < 0.3F) box(DARK, -0.8F, -4 - reload * 25, z + 7.4F, 1.6F, 3, 2);
-        box(HEAVY, -0.5F, 1.8F, z + 5, 1, 1.4F, 3.5F);            // sight
-        if (rank >= 3) glow(LENS, -0.3F, 2.2F, z + 4.7F, 0.6F, 0.6F, 0.3F);
-        muzzleFlash(z + 17, 7, recoil);
-        pose.popPose();
-    }
-
-    private void riot(float angle, float recoil, float reload, float tuck, float bash, float breathe) {
-        arm(-1, 90F - angle, 4F, breathe, CLOTH);
-        joint(-6, 22, 0);
-        turnX(angle);
-        float z = 9 - recoil * 1.6F;
-        box(HEAVY, -0.9F, -0.6F, z, 1.8F, 2, 5.4F);
-        box(DARK, -0.7F, -3, z + 0.3F, 1.4F, 2.6F, 1.6F);
-        muzzleFlash(z + 5.8F, 5, recoil);
-        pose.popPose();
-
-        // Shield arm: the whole shield punches forward on a bash
-        arm(1, 65F + bash * 30F, 6F, breathe, HEAVY);
-        joint(3.5F, 17 + breathe * 0.3F, 7 + bash * 9F - tuck * 2F);
-        turnY(bash * -12F);
-        turnX(-bash * 10F);
-        box(SHIELD, -6, -13, 0, 12, 22, 1.4F);
-        box(GLASS, -4, 4, 1.4F, 8, 3, 0.3F);
-        box(STEEL, -6.4F, -13.4F, -0.2F, 0.8F, 22.8F, 1.8F);
-        box(STEEL, 5.6F, -13.4F, -0.2F, 0.8F, 22.8F, 1.8F);
-        box(ORANGE, -5, -1, 1.4F, 10, 2, 0.3F);
-        pose.popPose();
-    }
-
-    private void launcher(Soldier soldier, float angle, float recoil, float reload, float tuck, float aim, float breathe) {
-        // Carried on the right shoulder; lowered in front to reload
-        float tilt = Mth.lerp(aim, -12F, angle - tuck * 28F) + tuck * 40F;
-        arm(-1, 115F - tilt * 0.6F - tuck * 45F, 18F, breathe, CLOTH);
-        float feed = reload >= 0 ? Mth.sin(reload * (float) Math.PI * 8F) * 35F * tuck : 0F;
-        arm(1, 100F - tilt * 0.6F - tuck * 30F + feed, 50F, breathe, CLOTH);
-
-        joint(-5 + tuck * 2, 25.5F - tuck * 5F + breathe * 0.3F, tuck * 3F);
-        turnX(tilt);
-        float z = -6 - recoil * 2F;
-        box(OLIVE, -3.4F, -2, z, 6.8F, 6.8F, 16);
-        box(DARK, -3.7F, -2.3F, z + 14.5F, 7.4F, 7.4F, 1.6F);
-        box(DARK, -3.7F, -2.3F, z - 0.1F, 7.4F, 7.4F, 1.6F);
-        box(ORANGE, -3.5F, -2.1F, z + 6, 7, 7, 1.2F);
-        box(HEAVY, 3.4F, 1, z + 9, 1.6F, 2.4F, 3);
-        glow(LENS, 3.8F, 1.8F, z + 12, 0.8F, 0.8F, 0.3F);
-        // Four tubes, showing warheads for the rockets still loaded
-        int loaded = reload >= 0 ? (int) (reload * 4.3F) : 4;
+        V support = gun.point(0.2F, -0.6F, 5.4F);
+        boolean cell = c.reload < 0 || c.reload > 0.68F;
+        V carried = null;
+        if (c.reload >= 0) { // swap the power cell
+            V belt = new V(4.5F, 0.5F, 3.5F);
+            V socket = gun.point(0, -3.5F, 3F);
+            if (c.reload < 0.25F) support = support.lerp(socket, ramp(c.reload, 0.08F, 0.23F));
+            else if (c.reload < 0.45F) { support = socket.lerp(belt, ramp(c.reload, 0.25F, 0.43F)); carried = support; }
+            else if (c.reload < 0.68F) { support = belt.lerp(socket, ramp(c.reload, 0.48F, 0.66F)); carried = support; }
+            else support = socket.lerp(support, ramp(c.reload, 0.72F, 0.86F));
+        }
+        reach(c, RIGHT, gun.point(0, -1.4F, 0));
+        reach(c, LEFT, support);
+        hold(gun);
+        part("w_rail");
+        if (cell) part("w_cell");
+        // The coils go dark on firing and light up again one by one.
+        float charge = c.reload >= 0 ? ramp(c.reload, 0.68F, 1F) * 4F : Math.min(4F, c.soldier.shotAge > 60 ? 4F : c.shot / 7F);
         for (int i = 0; i < 4; i++) {
-            float x = i % 2 == 0 ? -2.7F : 0.4F, y = i < 2 ? 1.6F : -1.4F;
-            box(DARK, x, y, z + 15.6F, 2.3F, 2.3F, 0.7F);
-            if (i < loaded) box(WARHEAD, x + 0.5F, y + 0.5F, z + 16, 1.3F, 1.3F, 0.7F);
+            joint(new V(0, 0, 8F + i * 2.7F));
+            part("w_coil");
+            if (i < charge) part("w_coilglow");
+            pose.popPose();
         }
-        muzzleFlash(z + 17.5F, 11, recoil);
-        muzzleFlash(z - 1.5F, 8, recoil); // backblast
+        Quaternionf camera = entityRenderDispatcher.cameraOrientation();
+        if (c.aim > 0.8F && c.reload < 0 && charge >= 4F) { // humming with charge
+            Effects.sprite(pose, buffers, camera, 0, 1.6F, 21.5F, 3.5F + Mth.sin(c.time * 1.4F), c.time * 25F, 5, 2, 220);
+        }
+        int seed = c.soldier.recoilSeed();
+        flash(0, 1.6F, 21F, 15F, c.shot, 1, seed);
+        if (c.shot < 3.5F && c.soldier.shotAge < 60) {
+            float grow = c.shot / 3.5F;
+            for (int i = 0; i < 5; i++) { // arcs crawling back along the rails
+                float z = 20F - i * 3F - grow * 4F;
+                Effects.sprite(pose, buffers, camera, (Effects.hash(seed * 7 + i) - .5F) * 5F, 1.6F
+                        + (Effects.hash(seed * 13 + i) - .5F) * 6F, z, 4F * (1F - grow), i * 70F, 2 + (i & 1), 2, 230);
+            }
+        }
+        pose.popPose();
+        if (carried != null) {
+            joint(carried.add(new V(0, 1.8F, -3F)));
+            part("w_cell");
+            pose.popPose();
+        }
+    }
+
+    private void flamer(Frame c, float spray) {
+        float shake = spray * Mth.sin(c.time * 3.7F) * 0.35F;
+        Held idle = new Held(new V(-3.6F, 4.8F + c.bounce * 1.5F, 3.4F), 17F, 25F, 0F);
+        Held fire = new Held(new V(-2.8F + shake, 5.2F + c.bounce * 0.4F - shake, 3.4F - spray * 0.6F),
+                c.headPitch * 0.9F - spray * 2F, 14F + Mth.sin(c.time * 0.17F) * 6F * spray, shake * 4F);
+        Held gun = blend(idle, fire, c.aim);
+        if (c.tuck > 0) gun = blend(gun, new Held(new V(-3F, 5.4F, 3.6F), -22F, 26F, 24F), c.tuck);
+
+        V support = gun.point(0.2F, -1.6F, 7.4F);
+        if (c.reload >= 0) { // twist in a fresh canister
+            V valve = gun.point(1.2F + Mth.sin(c.reload * 40F) * 0.8F, -1.6F + Mth.cos(c.reload * 40F) * 0.8F, 3.5F);
+            support = support.lerp(valve, c.tuck);
+        }
+        reach(c, RIGHT, gun.point(0, -1.4F, 0));
+        reach(c, LEFT, support);
+        hold(gun);
+        part("w_flamer");
+        flames(c, spray);
         pose.popPose();
     }
 
-    private void railgun(float angle, float recoil, float reload, float tuck, float time, float breathe) {
-        arm(-1, 90F - angle - 18F, 20F, breathe, PLATE);
-        float load = reload >= 0 ? Mth.sin(Math.min(1F, reload * 1.2F) * (float) Math.PI * 2F) * 35F : 0F;
-        arm(1, 90F - angle - 2F - load, 42F, breathe, PLATE);
-        joint(-3, 21 + breathe * 0.3F, 0);
-        turnX(angle);
-        float z = 3 - recoil * 3F;
-        box(HEAVY, -1.4F, -1.8F, z, 2.8F, 3.6F, 10);
-        box(PLATE, -1.2F, 1, z + 9, 2.4F, 0.9F, 13); // upper rail
-        box(PLATE, -1.2F, -1.6F, z + 9, 2.4F, 0.9F, 13);
-        // Coils light up again one by one as it reloads
-        int lit = reload >= 0 ? (int) (reload * 4F) : 4;
-        for (int i = 0; i < 4; i++) {
-            float at = z + 10.5F + i * 3F;
-            if (i < lit) glow(PLASMA, -0.8F, -0.6F, at, 1.6F, 1.5F, 1.4F);
-            else box(DARK, -0.8F, -0.6F, at, 1.6F, 1.5F, 1.4F);
+    /**
+     * The jet: a bright core at the nozzle, then puffs that swell, cool from white-yellow to deep red,
+     * lift, and end as smoke. When the trigger is released the last of the fuel flies on and burns out.
+     */
+    private void flames(Frame c, float spray) {
+        Soldier soldier = c.soldier;
+        Quaternionf camera = entityRenderDispatcher.cameraOrientation();
+        float nozzle = 18F;
+        float burning = soldier.sprayTicks + c.partial;       // how long the trigger has been held
+        float released = soldier.spraying() ? 0F : soldier.sprayStop + c.partial;
+        float life = 10F;
+        if (soldier.sprayTicks <= 0 || released > life) { // only the pilot light
+            Effects.sprite(pose, buffers, camera, 0, -0.4F, 17.4F, 2.6F + Mth.sin(c.time * 1.3F) * 0.5F, 0, 4, 2, 255);
+            return;
         }
-        if (reload < 0 || reload > 0.5F) glow(PLASMA, -1.6F, -3.4F, z + 4, 3.2F, 1.8F, 3);
-        if (recoil > 0.3F) {
-            VertexConsumer out = buffers.getBuffer(RenderType.lightning());
-            draw.glowBox(out, pose.last(), 2.2F * recoil, z + 22, 5, 90, 220, 255, 170);
-            draw.glowBox(out, pose.last(), 4F * recoil, z + 21, 7, 40, 140, 255, 80);
+        if (released <= 0F) {
+            float flicker = 0.85F + Mth.sin(c.time * 5.3F) * 0.15F;
+            Effects.tongue(pose, buffers, 0, 1.4F, nozzle - 0.4F, 22F * flicker * spray, 7F * flicker, c.time * 47F, 0);
+            Effects.tongue(pose, buffers, 0, 1.4F, nozzle - 0.4F, 12F * flicker * spray, 4F, c.time * -63F, 0);
+            Effects.sprite(pose, buffers, camera, 0, 1.4F, nozzle + 2F, 16F * flicker, 0, 4, 2, 220);
         }
-        pose.popPose();
+        int puffs = 34;
+        for (int i = puffs - 1; i >= 0; i--) {
+            float clock = c.time / life + i / (float) puffs;
+            float age = Mth.frac(clock);                      // 0 at the nozzle, 1 burnt out
+            if (age * life > burning || age * life < released) continue;
+            int seed = i * 31 + (int) clock * 17;
+            float spread = age * 11F;
+            float x = (Effects.hash(seed) - 0.5F) * spread + Mth.sin(c.time * 0.6F + i) * age * 2F;
+            float y = 1.4F + (Effects.hash(seed + 1) - 0.5F) * spread * 0.7F + age * age * 9F;
+            float z = nozzle + (float) Math.pow(age, 0.8F) * 78F;
+            float size = 4F + age * 19F + Effects.hash(seed + 2) * 4F;
+            float spin = Effects.hash(seed + 3) * 360F + age * 140F * (seed % 2 == 0 ? 1 : -1);
+            if (age > 0.82F) {
+                Effects.sprite(pose, buffers, camera, x, y + 3F, z, size, spin, (int) ((age - 0.82F) * 38F), 1, 200);
+            } else {
+                Effects.sprite(pose, buffers, camera, x, y, z, size, spin, Math.min(7, (int) (age * 9.4F)), 0, 255);
+            }
+        }
     }
 
-    private void flamer(Soldier soldier, float angle, float reload, float tuck, float time, float breathe) {
-        float shake = soldier.spraying() ? Mth.sin(time * 4F) * 1.2F : 0F;
-        arm(-1, 55F - angle * 0.6F, 16F, breathe, CLOTH);
-        float crank = reload >= 0 ? Mth.sin(reload * (float) Math.PI * 6F) * 28F * tuck : 0F;
-        arm(1, 70F - angle * 0.6F + crank, 40F, breathe, CLOTH);
-        joint(-3, 17.5F + breathe * 0.3F, 0);
-        turnX(angle * (soldier.spraying() ? 1F : 0.8F) + shake);
-        box(HEAVY, -1.5F, -1.5F, 4, 3, 3, 8);
-        box(ORANGE, -1.8F, -3.8F, 6, 3.6F, 2.4F, 5);   // canister
-        box(STEEL, -0.8F, -0.8F, 12, 1.6F, 1.6F, 6);   // nozzle pipe
-        box(DARK, -1.2F, -1.2F, 17.6F, 2.4F, 2.4F, 2);
-        glow(ORANGE, -0.4F, -2.2F, 18.4F, 0.8F, 0.8F, 1.2F); // pilot light
-        box(DARK, -0.4F, -0.4F, -4, 0.8F, 0.8F, 8);    // hose
-        if (soldier.spraying()) {
-            VertexConsumer out = buffers.getBuffer(RenderType.lightning());
-            float flicker = 1F + Mth.sin(time * 9F) * 0.25F;
-            draw.glowBox(out, pose.last(), 1.3F * flicker, 19.6F, 12, 255, 235, 150, 200);
-            draw.glowBox(out, pose.last(), 2.8F * flicker, 21, 22, 255, 130, 20, 110);
-            draw.glowBox(out, pose.last(), 4.8F * flicker, 30, 22, 255, 70, 10, 55);
-        }
-        pose.popPose();
+    private static Held blend(Held a, Held b, float t) {
+        return new Held(a.at.lerp(b.at, t), Mth.lerp(t, a.pitch, b.pitch), Mth.lerp(t, a.yaw, b.yaw),
+                Mth.lerp(t, a.roll, b.roll));
     }
 
     private void healthBar(Soldier soldier) {
         pose.pushPose();
-        pose.translate(0, soldier.getBbHeight() + 0.35F, 0);
+        pose.translate(0, soldier.getBbHeight() + 0.4F, 0);
         pose.mulPose(entityRenderDispatcher.cameraOrientation());
         float part = Mth.clamp(soldier.getHealth() / soldier.getMaxHealth(), 0F, 1F);
-        draw.cube(DARK, -6.5F, -0.3F, -0.2F, 13, 2, 0.1F, pose, buffers, FULL_BRIGHT, overlay);
-        draw.cube(part > 0.35F ? GLASS : LENS, -6, 0, 0, 12 * part, 1.4F, 0.2F, pose, buffers, FULL_BRIGHT, overlay);
+        UnitModels.draw("bar_back", pose, buffers, FULL_BRIGHT, overlay);
+        pose.translate(-6F / 16F, 0, 0.02F);
+        pose.scale(part, 1F, 1F);
+        UnitModels.draw(part > 0.35F ? "bar_good" : "bar_low", pose, buffers, FULL_BRIGHT, overlay);
         pose.popPose();
     }
 }

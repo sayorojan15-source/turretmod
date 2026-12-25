@@ -60,8 +60,10 @@ public class Soldier extends PathfinderMob {
 
     // Client-side animation
     public float aim, oldAim;
-    public int recoil, bashTime, reloadTime;
+    public int shotAge = 100, bashAge = 100, reloadTime;
+    public int sprayTicks, sprayStop; // how long the flamer has sprayed, and since it stopped
     private int seenShots, seenBashes;
+    private int bashWindup; // server: ticks until a bash lands
 
     public Soldier(EntityType<? extends Soldier> type, Level level) {
         super(type, level);
@@ -113,7 +115,13 @@ public class Soldier extends PathfinderMob {
         int health = unit().health;
         if (unit() == UnitType.SCOUT) health = rank >= 3 ? 36 : rank == 2 ? 28 : 20;
         getAttribute(Attributes.MAX_HEALTH).setBaseValue(health);
-        getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(unit() == UnitType.RIOTER ? 0.27 : 0.3);
+        getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(switch (unit()) {
+            case FLAME -> 0.19;
+            case TROOPER -> 0.24;
+            case RAIL -> 0.26;
+            case RIOTER -> 0.29;
+            default -> 0.3;
+        });
         setHealth(Math.min(getHealth(), getMaxHealth()));
     }
 
@@ -147,6 +155,7 @@ public class Soldier extends PathfinderMob {
         if (cooldown > 0) cooldown--;
         if (still > 0) still--;
         if (bashCooldown > 0) bashCooldown--;
+        if (bashWindup > 0 && --bashWindup == 0) strikeBash(level);
 
         if (tickCount % 8 == 0 || (target != null && !target.isAlive())) target = findTarget();
         if (tickCount % 20 == 0) {
@@ -246,7 +255,8 @@ public class Soldier extends PathfinderMob {
 
     /** Returns true while the flamethrower is spraying. */
     private boolean fight(ServerLevel level, double distance) {
-        if (unit() == UnitType.RIOTER && distance < 2.6 && bashCooldown == 0) bash(level);
+        if (unit() == UnitType.RIOTER && distance < 2.6 && bashCooldown == 0) bash();
+        if (bashWindup > 0) return false;
         if (reloading > 0) return false;
 
         if (unit() == UnitType.FLAME) {
@@ -336,16 +346,23 @@ public class Soldier extends PathfinderMob {
         entityData.set(SHOTS, entityData.get(SHOTS) + 1);
     }
 
-    private void bash(ServerLevel level) {
+    /** Starts the swing; the hit lands when the shield comes forward a quarter second later. */
+    private void bash() {
         bashCooldown = 30;
+        bashWindup = 5;
         face(target);
         entityData.set(BASHES, entityData.get(BASHES) + 1);
+    }
+
+    private void strikeBash(ServerLevel level) {
+        if (target == null || !target.isAlive() || distanceTo(target) > 3.2) return;
         target.invulnerableTime = 0;
         if (target.hurt(damageSources().mobAttack(this), 4F)) {
-            target.knockback(1.0, getX() - target.getX(), getZ() - target.getZ());
+            target.knockback(1.3, getX() - target.getX(), getZ() - target.getZ());
             target.hurtMarked = true;
         }
-        playSound(TurretMod.SHIELD_BASH.get(), 1.0F, 0.9F + random.nextFloat() * 0.2F);
+        level.sendParticles(ParticleTypes.CRIT, target.getX(), target.getY(0.6), target.getZ(), 12, 0.2, 0.3, 0.2, 0.3);
+        playSound(TurretMod.SHIELD_BASH.get(), 1.0F, 0.85F + random.nextFloat() * 0.15F);
     }
 
     /** Burns every enemy in a cone in front of the nozzle. */
@@ -450,28 +467,60 @@ public class Soldier extends PathfinderMob {
         oldAim = aim;
         aim = Mth.clamp(aim + (action() == AIM ? 0.25F : -0.15F), 0F, 1F);
         reloadTime = action() == RELOAD ? reloadTime + 1 : 0;
-        if (recoil > 0) recoil--;
-        if (bashTime > 0) bashTime--;
+        if (shotAge < 100) shotAge++;
+        if (bashAge < 100) bashAge++;
         if (entityData.get(SHOTS) != seenShots) {
             seenShots = entityData.get(SHOTS);
-            recoil = 4;
+            shotAge = 0;
+            shotEffects();
         }
         if (entityData.get(BASHES) != seenBashes) {
             seenBashes = entityData.get(BASHES);
-            bashTime = 8;
+            bashAge = 0;
         }
         if (spraying()) {
-            Vec3 look = Vec3.directionFromRotation(getXRot(), getYHeadRot());
-            Vec3 nozzle = position().add(0, 1.1, 0).add(look.scale(1.1));
-            for (int i = 0; i < 4; i++) {
-                double s = 0.25 + random.nextDouble() * 0.2;
-                level().addParticle(i == 0 ? ParticleTypes.SMALL_FLAME : ParticleTypes.FLAME,
-                        nozzle.x, nozzle.y, nozzle.z,
-                        look.x * s + (random.nextDouble() - 0.5) * 0.08,
-                        look.y * s + (random.nextDouble() - 0.5) * 0.08,
-                        look.z * s + (random.nextDouble() - 0.5) * 0.08);
+            if (sprayStop > 0) sprayTicks = 0;
+            sprayStop = 0;
+            sprayTicks = Math.min(sprayTicks + 1, 1000);
+            if (random.nextInt(3) == 0) { // stray embers
+                Vec3 look = Vec3.directionFromRotation(getXRot(), getYHeadRot());
+                Vec3 at = position().add(0, 0.9, 0).add(look.scale(1.5 + random.nextDouble() * 3));
+                level().addParticle(ParticleTypes.SMALL_FLAME, at.x, at.y, at.z, look.x * 0.12, 0.03, look.z * 0.12);
             }
+        } else if (sprayTicks > 0 && ++sprayStop > 12) {
+            sprayTicks = 0;
+            sprayStop = 0;
         }
+    }
+
+    /** Smoke and sparks left hanging at the muzzle. */
+    private void shotEffects() {
+        Vec3 look = Vec3.directionFromRotation(getXRot(), yBodyRot);
+        Vec3 muzzle = position().add(0, 1.15, 0).add(look.scale(1.2));
+        switch (unit()) {
+            case TROOPER -> {
+                Vec3 rear = position().add(0, 1.1, 0).subtract(look.scale(0.4));
+                for (int i = 0; i < 6; i++) {
+                    level().addParticle(ParticleTypes.LARGE_SMOKE, rear.x, rear.y, rear.z,
+                            -look.x * 0.12 + random.nextGaussian() * 0.02, 0.02, -look.z * 0.12 + random.nextGaussian() * 0.02);
+                }
+                level().addParticle(ParticleTypes.SMOKE, muzzle.x, muzzle.y, muzzle.z, 0, 0.03, 0);
+            }
+            case RAIL -> {
+                for (int i = 0; i < 9; i++) {
+                    level().addParticle(ParticleTypes.ELECTRIC_SPARK, muzzle.x, muzzle.y, muzzle.z,
+                            look.x * 0.6 + random.nextGaussian() * 0.35, random.nextGaussian() * 0.35,
+                            look.z * 0.6 + random.nextGaussian() * 0.35);
+                }
+            }
+            default -> level().addParticle(ParticleTypes.SMOKE, muzzle.x, muzzle.y, muzzle.z,
+                    look.x * 0.02, 0.02, look.z * 0.02);
+        }
+    }
+
+    /** Changes with every shot, so each muzzle flash looks a little different. */
+    public int recoilSeed() {
+        return seenShots;
     }
 
     /** How long a full reload takes, so the animation can be timed to it. */

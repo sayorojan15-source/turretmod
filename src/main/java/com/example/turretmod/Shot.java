@@ -67,8 +67,14 @@ public class Shot extends Entity {
         Vec3 to = from.add(getDeltaMovement());
         if (level().isClientSide) {
             if (kind() == ROCKET) {
-                level().addParticle(ParticleTypes.SMOKE, from.x, from.y, from.z, 0, 0.01, 0);
+                Vec3 step = getDeltaMovement();
+                for (int i = 0; i < 3; i++) { // an unbroken smoke trail
+                    Vec3 at = from.add(step.scale(i / 3.0));
+                    level().addParticle(ParticleTypes.SMOKE, at.x, at.y, at.z, 0, 0.01, 0);
+                }
                 level().addParticle(ParticleTypes.FLAME, from.x, from.y, from.z, 0, 0, 0);
+            } else if (kind() == PLASMA) {
+                level().addParticle(ParticleTypes.ELECTRIC_SPARK, from.x, from.y, from.z, 0, 0, 0);
             }
             setPos(to);
             return;
