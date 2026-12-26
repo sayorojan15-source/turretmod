@@ -1,1 +1,4 @@
-{"values":["minecraft:villager","minecraft:wandering_trader","minecraft:snow_golem"]}
+{
+ "replace": false,
+ "values": []
+}

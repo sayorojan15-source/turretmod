@@ -3,7 +3,12 @@ package com.example.turretmod;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.Containers;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -53,7 +58,7 @@ public class SiloBlock extends BaseEntityBlock {
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         Level level = context.getLevel();
         BlockPos at = context.getClickedPos();
-        boolean free = level.getEntitiesOfClass(LivingEntity.class, new AABB(at).expandTowards(1, 0, 1)).isEmpty();
+        boolean free = level.getEntitiesOfClass(LivingEntity.class, new AABB(at).expandTowards(1, 0, 1), e -> !(e instanceof TurretHull)).isEmpty();
         for (int[] o : OTHERS) free &= level.getBlockState(at.offset(o[0], 0, o[1])).canBeReplaced();
         if (free) return defaultBlockState();
         if (level.isClientSide && context.getPlayer() != null) {
@@ -84,14 +89,32 @@ public class SiloBlock extends BaseEntityBlock {
     }
 
     @Override
+    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+                                              Player player, InteractionHand hand, BlockHitResult hit) {
+        if (stack.is(Items.IRON_INGOT) && level.getBlockEntity(pos) instanceof Armoured armoured
+                && armoured.health() < armoured.maxHealth()) {
+            return Armoured.patch(armoured, stack, level, player);
+        }
+        return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+    }
+
+    @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (!level.isClientSide && level.getBlockEntity(pos) instanceof SiloBlockEntity silo) silo.cycleMode(player);
+        if (player instanceof ServerPlayer serverPlayer && level.getBlockEntity(pos) instanceof SiloBlockEntity silo) {
+            serverPlayer.openMenu(silo, pos);
+        }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moving) {
         if (!state.is(newState.getBlock())) {
+            if (level.getBlockEntity(pos) instanceof SiloBlockEntity silo) {
+                for (int slot = 0; slot < silo.items.getSlots(); slot++) {
+                    Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                            silo.items.getStackInSlot(slot).copy());
+                }
+            }
             for (int[] o : OTHERS) {
                 BlockPos cell = pos.offset(o[0], 0, o[1]);
                 BlockState part = level.getBlockState(cell);

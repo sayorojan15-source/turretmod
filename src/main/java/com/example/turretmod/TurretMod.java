@@ -149,28 +149,6 @@ public class TurretMod {
     public static final DeferredHolder<SoundEvent, SoundEvent> STRIDER_GRENADE = sound("strider_grenade");
     public static final DeferredHolder<SoundEvent, SoundEvent> STRIDER_DEPLOY = sound("strider_deploy");
 
-    // Behemoth tanks
-    public static final DeferredBlock<BehemothFactoryBlock> BEHEMOTH_FACTORY = BLOCKS.registerBlock("behemoth_factory",
-            BehemothFactoryBlock::new, BlockBehaviour.Properties.of().strength(4F, 1200F).requiresCorrectToolForDrops()
-                    .sound(SoundType.METAL).noOcclusion().pushReaction(PushReaction.BLOCK));
-    public static final DeferredItem<?> BEHEMOTH_FACTORY_ITEM = ITEMS.registerSimpleBlockItem(BEHEMOTH_FACTORY);
-    public static final DeferredBlock<BehemothPartBlock> BEHEMOTH_PART = BLOCKS.registerBlock("behemoth_part",
-            BehemothPartBlock::new, BlockBehaviour.Properties.of().strength(4F, 1200F).noLootTable()
-                    .sound(SoundType.METAL).noOcclusion().pushReaction(PushReaction.BLOCK));
-    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<BehemothFactoryBlockEntity>> BEHEMOTH_BE =
-            BLOCK_ENTITIES.register("behemoth_factory",
-                    () -> BlockEntityType.Builder.of(BehemothFactoryBlockEntity::new, BEHEMOTH_FACTORY.get()).build(null));
-    public static final DeferredHolder<MenuType<?>, MenuType<BehemothFactoryMenu>> BEHEMOTH_MENU =
-            MENUS.register("behemoth_factory",
-                    () -> IMenuTypeExtension.create((id, inv, buf) -> new BehemothFactoryMenu(id, inv, buf.readBlockPos())));
-    public static final DeferredHolder<EntityType<?>, EntityType<BehemothTank>> BEHEMOTH =
-            ENTITIES.register("behemoth", () -> EntityType.Builder.<BehemothTank>of(BehemothTank::new, MobCategory.MISC)
-                    .sized(3.2F, 2.6F).eyeHeight(2.3F).clientTrackingRange(10).updateInterval(2).build("behemoth"));
-    public static final DeferredHolder<SoundEvent, SoundEvent> BEHEMOTH_CANNON = sound("behemoth_cannon");
-    public static final DeferredHolder<SoundEvent, SoundEvent> BEHEMOTH_CHARGE = sound("behemoth_laser_charge");
-    public static final DeferredHolder<SoundEvent, SoundEvent> BEHEMOTH_LASER = sound("behemoth_laser_fire");
-    public static final DeferredHolder<SoundEvent, SoundEvent> BEHEMOTH_ENGINE = sound("behemoth_engine");
-
     // Boulder silo
     public static final DeferredBlock<SiloBlock> SILO = BLOCKS.registerBlock("boulder_silo", SiloBlock::new,
             BlockBehaviour.Properties.of().strength(4F, 1200F).requiresCorrectToolForDrops()
@@ -280,7 +258,6 @@ public class TurretMod {
     private void payloads(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar("1");
         registrar.playToServer(PatrolPayload.TYPE, PatrolPayload.CODEC, PatrolPayload::handle);
-        registrar.playToServer(BehemothRoutePayload.TYPE, BehemothRoutePayload.CODEC, BehemothRoutePayload::handle);
         registrar.playToClient(ArtilleryFxPayload.TYPE, ArtilleryFxPayload.CODEC, ArtilleryFxPayload::handle);
     }
 
@@ -297,7 +274,6 @@ public class TurretMod {
             event.accept(ARTILLERY_SHELL.get());
             event.accept(SILO_ITEM.get());
             event.accept(WAR_FACTORY_ITEM.get());
-            event.accept(BEHEMOTH_FACTORY_ITEM.get());
             event.accept(ERAD_BEACON.get());
             event.accept(BARRACKS_ITEM.get());
             event.accept(PATROL_MARKER.get());
@@ -313,7 +289,6 @@ public class TurretMod {
         event.put(ARTILLERY_HULL.get(), TurretHull.createAttributes().build());
         event.put(DROP_TROOPER.get(), DropTrooper.createAttributes().build());
         event.put(WAR_STRIDER.get(), WarStrider.createAttributes().build());
-        event.put(BEHEMOTH.get(), BehemothTank.createAttributes().build());
     }
 
     // Lets hoppers feed ammo into the turret.

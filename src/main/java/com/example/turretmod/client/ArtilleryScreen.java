@@ -1,5 +1,6 @@
 package com.example.turretmod.client;
 
+import com.example.turretmod.ArtilleryBlockEntity;
 import com.example.turretmod.ArtilleryMenu;
 import com.example.turretmod.Ballistics;
 import com.example.turretmod.TargetMode;
@@ -70,6 +71,9 @@ public class ArtilleryScreen extends AbstractContainerScreen<ArtilleryMenu> {
                 : menu.reload() > 0 ? "gui.turretmod.artillery_loading" : "gui.turretmod.empty";
         g.drawString(font, Component.translatable(status), 112, 56, menu.loaded() ? GREEN : menu.reload() > 0 ? AMBER : RED, false);
         g.drawString(font, playerInventoryTitle, 8, 107, DIM, false);
+        Component hull = Component.translatable("gui.turretmod.hull", menu.health(), (int) ArtilleryBlockEntity.MAX_HEALTH);
+        g.drawString(font, hull, 168 - font.width(hull), 107,
+                menu.health() > ArtilleryBlockEntity.MAX_HEALTH / 3 ? GREEN : RED, false);
     }
 
     private static SimpleSoundInstance openSound;

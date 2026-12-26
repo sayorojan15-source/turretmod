@@ -69,7 +69,7 @@ public class BarracksBlock extends BaseEntityBlock {
         Level level = context.getLevel();
         BlockPos at = context.getClickedPos();
         boolean occupied = !level.getEntitiesOfClass(LivingEntity.class,
-                new AABB(at).inflate(1, 0, 1).expandTowards(0, 1, 0)).isEmpty();
+                new AABB(at).inflate(1, 0, 1).expandTowards(0, 1, 0), e -> !(e instanceof TurretHull)).isEmpty();
         for (BlockPos cell : footprint(at)) {
             if (occupied || !level.getBlockState(cell).canBeReplaced()) {
                 if (level.isClientSide && context.getPlayer() != null) {

@@ -35,6 +35,7 @@ import java.util.function.Consumer;
 /** One class for all the units; the unit type and rank decide how it fights. */
 public class Soldier extends PathfinderMob implements Gunner {
     public static final int IDLE = 0, AIM = 1, RELOAD = 2;
+    private static final double JET_FIRING_SPEED = 0.18;
 
     private static final EntityDataAccessor<Integer> UNIT =
             SynchedEntityData.defineId(Soldier.class, EntityDataSerializers.INT);
@@ -511,7 +512,9 @@ public class Soldier extends PathfinderMob implements Gunner {
             setNoGravity(true);
             landing = true;
             Vec3 push = goal.add(0, Math.sin(tickCount * 0.15) * 0.3, 0).subtract(position()).scale(0.15);
-            if (push.length() > 0.42) push = push.normalize().scale(0.42);
+            // Shooting costs speed: under half as fast while a burst is going out.
+            double top = target != null && (burst > 0 || still > 0) ? JET_FIRING_SPEED : 0.42;
+            if (push.length() > top) push = push.normalize().scale(top);
             if (horizontalCollision) push = new Vec3(push.x, 0.3, push.z); // climb over walls
             if (onGround() && push.y < 0.2) push = new Vec3(push.x, 0.2, push.z);
             setDeltaMovement(getDeltaMovement().lerp(push, 0.35));

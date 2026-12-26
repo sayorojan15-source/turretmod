@@ -4,6 +4,13 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.MenuProvider;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.neoforged.neoforge.items.ItemStackHandler;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
@@ -20,9 +27,32 @@ import java.util.function.Consumer;
 
 /**
  * Picks a target within range (walls or not), opens its hatch and lobs a boulder over whatever is in the way.
- * It needs no ammunition.
+ * It throws cobblestone from its magazine.
  */
-public class SiloBlockEntity extends BlockEntity {
+public class SiloBlockEntity extends BlockEntity implements MenuProvider, Armoured {
+    public static final int AMMO = 0, OPTICS = 1, ROUNDS = 2, PLATING = 3, SLOTS = 4, MAX_LEVEL = 3;
+    public static final float BASE_HEALTH = 200F;
+
+    public final ItemStackHandler items = new ItemStackHandler(SLOTS) {
+        @Override
+        public boolean isItemValid(int slot, ItemStack stack) {
+            return fits(slot, stack);
+        }
+
+        @Override
+        public int getSlotLimit(int slot) {
+            return slot == AMMO ? 64 : MAX_LEVEL;
+        }
+
+        @Override
+        protected void onContentsChanged(int slot) {
+            setChanged();
+        }
+    };
+
+    private float health = BASE_HEALTH;
+    private TurretHull hull;
+
     private static final int LAUNCH_EVENT = 1;
     private static final String[] MODE_KEYS = {"hostile", "both", "hold"};
 
@@ -44,10 +74,74 @@ public class SiloBlockEntity extends BlockEntity {
         return new Vec3(worldPosition.getX() + 1, worldPosition.getY(), worldPosition.getZ() + 1);
     }
 
-    public void cycleMode(Player player) {
-        mode = (mode + 1) % MODE_KEYS.length;
+    public void setMode(int value) {
+        mode = Math.floorMod(value, MODE_KEYS.length);
+        target = null;
         setChanged();
-        player.displayClientMessage(Component.translatable("message.turretmod.silo_" + MODE_KEYS[mode]), true);
+    }
+
+    public static boolean fits(int slot, ItemStack stack) {
+        return switch (slot) {
+            case AMMO -> stack.is(Items.COBBLESTONE) || stack.is(Items.COBBLED_DEEPSLATE);
+            case OPTICS -> stack.is(TurretMod.RANGE_UPGRADE.get());
+            case ROUNDS -> stack.is(TurretMod.DAMAGE_UPGRADE.get());
+            case PLATING -> stack.is(TurretMod.ARMOR_UPGRADE.get());
+            default -> false;
+        };
+    }
+
+    /** Upgrade level 0 to 3: the number of that upgrade fitted. */
+    public int level(int slot) {
+        return Math.min(MAX_LEVEL, items.getStackInSlot(slot).getCount());
+    }
+
+    public int range() { return (int) Ballistics.SILO_RANGE + 4 * level(OPTICS); }
+    public float damage() { return Ballistics.BOULDER_DAMAGE * (1F + 0.2F * level(ROUNDS)); }
+
+    @Override
+    public float health() { return health; }
+
+    @Override
+    public float maxHealth() { return BASE_HEALTH + 60F * level(PLATING); }
+
+    @Override
+    public void setHealth(float value) {
+        health = Math.min(maxHealth(), value);
+        setChanged();
+    }
+
+    public final ContainerData data = new ContainerData() {
+        @Override
+        public int get(int index) {
+            return switch (index) {
+                case 0 -> mode;
+                case 1 -> (int) Math.ceil(Math.min(health, maxHealth()));
+                case 2 -> (int) maxHealth();
+                case 3 -> range();
+                case 4 -> Math.round(damage() * 10F);
+                case 5 -> reload;
+                default -> 0;
+            };
+        }
+
+        @Override
+        public void set(int index, int value) {
+        }
+
+        @Override
+        public int getCount() {
+            return 6;
+        }
+    };
+
+    @Override
+    public Component getDisplayName() {
+        return Component.translatable("block.turretmod.boulder_silo");
+    }
+
+    @Override
+    public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) {
+        return new SiloMenu(id, inventory, worldPosition);
     }
 
     private int modes() {
@@ -76,12 +170,14 @@ public class SiloBlockEntity extends BlockEntity {
     private record Solution(Vec3 from, Vec3 to, double apex, int flight) {}
 
     private void serverTick(ServerLevel level) {
+        hull = TurretHull.keep(level, hull, TurretMod.SILO_HULL.get(), this, centre());
+        if (health > maxHealth()) health = maxHealth(); // plating taken out
         if (reload > 0) reload--;
         if (windup > 0) {
             if (--windup == 0) launch(level);
             return;
         }
-        if (reload > 0 || modes() == 0 || (level.getGameTime() + worldPosition.hashCode()) % 10 != 0) return;
+        if (reload > 0 || modes() == 0 || items.getStackInSlot(AMMO).isEmpty() || (level.getGameTime() + worldPosition.hashCode()) % 10 != 0) return;
         Mob mob = findTarget(level);
         if (mob == null) return;
         target = mob.getUUID();
@@ -96,13 +192,13 @@ public class SiloBlockEntity extends BlockEntity {
     }
 
     private boolean inReach(Mob mob) {
-        return flatDistance(mob.position()) <= Ballistics.SILO_RANGE && ArtilleryBlockEntity.canHarm(mob, modes());
+        return flatDistance(mob.position()) <= range() && ArtilleryBlockEntity.canHarm(mob, modes());
     }
 
     /** The thickest knot of enemies that some arc can reach. Line of sight does not matter. */
     private Mob findTarget(ServerLevel level) {
         List<Mob> found = level.getEntitiesOfClass(Mob.class,
-                new AABB(worldPosition).inflate(Ballistics.SILO_RANGE + 1, 24, Ballistics.SILO_RANGE + 1), this::inReach);
+                new AABB(worldPosition).inflate(range() + 1, 24, range() + 1), this::inReach);
         found.sort(Comparator.comparingDouble((Mob mob) -> flatDistance(mob.position())));
         List<Mob> near = new java.util.ArrayList<>(found.subList(0, Math.min(24, found.size())));
         near.sort(Comparator.comparingLong((Mob mob) ->
@@ -127,7 +223,7 @@ public class SiloBlockEntity extends BlockEntity {
     }
 
     private void launch(ServerLevel level) {
-        if (modes() == 0 || target == null || !(level.getEntity(target) instanceof Mob mob) || !inReach(mob)) return;
+        if (modes() == 0 || items.getStackInSlot(AMMO).isEmpty() || target == null || !(level.getEntity(target) instanceof Mob mob) || !inReach(mob)) return;
         // Lead the target by how far it walked while the hatch was opening.
         Vec3 velocity = mob.position().subtract(targetWas).scale(1.0 / Ballistics.SILO_WINDUP).multiply(1, 0, 1);
         if (velocity.length() > 0.3) velocity = velocity.normalize().scale(0.3);
@@ -137,8 +233,9 @@ public class SiloBlockEntity extends BlockEntity {
         Solution s = led != null ? led : now;
         ArtilleryShell boulder = new ArtilleryShell(TurretMod.ARTILLERY_SHELL_ENTITY.get(), level);
         boulder.setKind(ArtilleryShell.BOULDER);
-        boulder.launch(s.from, s.to, s.apex, s.flight, Ballistics.BOULDER_DAMAGE, modes());
+        boulder.launch(s.from, s.to, s.apex, s.flight, damage(), modes());
         level.addFreshEntity(boulder);
+        items.extractItem(AMMO, 1, false);
         reload = Ballistics.SILO_RELOAD;
         target = null;
     }
@@ -146,6 +243,8 @@ public class SiloBlockEntity extends BlockEntity {
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
+        tag.put("Items", items.serializeNBT(registries));
+        tag.putFloat("Health", health);
         tag.putInt("Mode", mode);
         tag.putInt("Reload", reload);
     }
@@ -153,6 +252,8 @@ public class SiloBlockEntity extends BlockEntity {
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
+        if (tag.contains("Items")) items.deserializeNBT(registries, tag.getCompound("Items"));
+        if (tag.contains("Health")) health = tag.getFloat("Health");
         mode = Math.floorMod(tag.getInt("Mode"), MODE_KEYS.length);
         reload = tag.getInt("Reload");
     }

@@ -45,7 +45,7 @@ public enum TargetMode {
      * give their monsters players' names.
      */
     public static TargetMode of(Mob mob) {
-        if (mob instanceof Soldier || mob instanceof DropTrooper || mob instanceof WarStrider || mob instanceof BehemothTank
+        if (mob instanceof Soldier || mob instanceof DropTrooper || mob instanceof WarStrider
                 || mob instanceof TurretHull) return null;
         if (mob.getType().is(NEVER_TARGET) || isAlly(mob)) return null;
 
@@ -76,6 +76,6 @@ public enum TargetMode {
         if (mob instanceof NeutralMob) return false; // an angry pet wolf is still not a monster
         LivingEntity victim = mob.getTarget();
         return victim instanceof Player || victim instanceof Soldier || victim instanceof DropTrooper
-                || victim instanceof WarStrider || victim instanceof BehemothTank || victim instanceof TurretHull;
+                || victim instanceof WarStrider || victim instanceof TurretHull;
     }
 }

@@ -5,7 +5,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Containers;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -67,7 +70,7 @@ public class ArtilleryBlock extends BaseEntityBlock {
         Level level = context.getLevel();
         BlockPos at = context.getClickedPos();
         boolean occupied = !level.getEntitiesOfClass(LivingEntity.class,
-                new AABB(at).inflate(1, 0, 1).expandTowards(0, 1, 0)).isEmpty();
+                new AABB(at).inflate(1, 0, 1).expandTowards(0, 1, 0), e -> !(e instanceof TurretHull)).isEmpty();
         for (BlockPos cell : footprint(at)) {
             if (occupied || !level.getBlockState(cell).canBeReplaced()) {
                 if (level.isClientSide && context.getPlayer() != null) {
@@ -101,6 +104,16 @@ public class ArtilleryBlock extends BaseEntityBlock {
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
         return createTickerHelper(type, TurretMod.ARTILLERY_BE.get(), ArtilleryBlockEntity::tick);
+    }
+
+    @Override
+    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+                                              Player player, InteractionHand hand, BlockHitResult hit) {
+        if (stack.is(Items.IRON_INGOT) && level.getBlockEntity(pos) instanceof Armoured armoured
+                && armoured.health() < armoured.maxHealth()) {
+            return Armoured.patch(armoured, stack, level, player);
+        }
+        return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
     }
 
     @Override

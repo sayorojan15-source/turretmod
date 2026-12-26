@@ -65,8 +65,6 @@ public class TurretPartBlock extends Block {
         if (player instanceof ServerPlayer serverPlayer
                 && level.getBlockEntity(core) instanceof MenuProvider menu) {
             serverPlayer.openMenu(menu, core);
-        } else if (player instanceof ServerPlayer && level.getBlockEntity(core) instanceof SiloBlockEntity silo) {
-            silo.cycleMode(player);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
@@ -75,6 +73,10 @@ public class TurretPartBlock extends Block {
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
         if (stack.getItem() instanceof PatrolMarkerItem) return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+        if (stack.is(Items.IRON_INGOT) && level.getBlockEntity(core(pos, state)) instanceof Armoured armoured
+                && armoured.health() < armoured.maxHealth()) {
+            return Armoured.patch(armoured, stack, level, player);
+        }
         if (stack.is(Items.IRON_INGOT) && level.getBlockEntity(core(pos, state)) instanceof TurretBlockEntity turret
                 && turret.isDamaged()) {
             if (!level.isClientSide) {

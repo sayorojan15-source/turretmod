@@ -3,7 +3,6 @@ package com.example.turretmod.client;
 import com.example.turretmod.ArtilleryBlockEntity;
 import com.example.turretmod.ArtilleryFxPayload;
 import com.example.turretmod.ArtilleryShell;
-import com.example.turretmod.BehemothTank;
 import com.example.turretmod.DropPodBlockEntity;
 import com.example.turretmod.SiloBlockEntity;
 import com.example.turretmod.Soldier;
@@ -40,9 +39,6 @@ public class ClientSetup {
         event.registerEntityRenderer(TurretMod.ERAD_FLARE.get(), net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
         event.registerEntityRenderer(TurretMod.WAR_STRIDER.get(), StriderRenderer::new);
         event.registerBlockEntityRenderer(TurretMod.WAR_FACTORY_BE.get(), StriderFactoryRenderer::new);
-        BehemothTank.clientTick = BehemothClient::tick;
-        event.registerEntityRenderer(TurretMod.BEHEMOTH.get(), BehemothRenderer::new);
-        event.registerBlockEntityRenderer(TurretMod.BEHEMOTH_BE.get(), BehemothFactoryRenderer::new);
         SiloBlockEntity.clientEffects = ArtilleryFx::silo;
         event.registerBlockEntityRenderer(TurretMod.SILO_BE.get(), SiloRenderer::new);
         event.registerBlockEntityRenderer(TurretMod.TURRET_BE.get(), TurretRenderer::new);
@@ -62,6 +58,5 @@ public class ClientSetup {
         event.register(TurretMod.ARTILLERY_MENU.get(), ArtilleryScreen::new);
         event.register(TurretMod.SILO_MENU.get(), SiloScreen::new);
         event.register(TurretMod.WAR_FACTORY_MENU.get(), StriderFactoryScreen::new);
-        event.register(TurretMod.BEHEMOTH_MENU.get(), BehemothFactoryScreen::new);
     }
 }

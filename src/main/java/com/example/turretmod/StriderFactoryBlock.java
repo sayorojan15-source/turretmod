@@ -66,7 +66,7 @@ public class StriderFactoryBlock extends BaseEntityBlock {
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         Level level = context.getLevel();
         BlockPos at = context.getClickedPos();
-        boolean free = level.getEntitiesOfClass(LivingEntity.class, new AABB(at).inflate(2, 0, 2)).isEmpty();
+        boolean free = level.getEntitiesOfClass(LivingEntity.class, new AABB(at).inflate(2, 0, 2), e -> !(e instanceof TurretHull)).isEmpty();
         for (int x = -2; x <= 2; x++) {
             for (int z = -2; z <= 2; z++) {
                 for (int y = 0; y <= 2; y++) free &= level.getBlockState(at.offset(x, y, z)).canBeReplaced();

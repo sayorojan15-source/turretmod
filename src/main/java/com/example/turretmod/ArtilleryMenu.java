@@ -35,7 +35,7 @@ public class ArtilleryMenu extends AbstractContainerMenu {
                 return slot == ArtilleryBlockEntity.SHELLS ? 16 : 1;
             }
         };
-        this.data = gun != null ? gun.data : new SimpleContainerData(5);
+        this.data = gun != null ? gun.data : new SimpleContainerData(6);
         for (int i = 0; i < ArtilleryBlockEntity.SLOTS; i++) addSlot(new SlotItemHandler(items, i, SLOT_X[i], SLOT_Y));
         for (int row = 0; row < 3; row++) {
             for (int column = 0; column < 9; column++) {
@@ -51,6 +51,7 @@ public class ArtilleryMenu extends AbstractContainerMenu {
     public int reload() { return data.get(2); }
     public boolean loaded() { return data.get(3) == 1; }
     public int range() { return data.get(4); }
+    public int health() { return data.get(5); }
 
     @Override
     public boolean clickMenuButton(Player player, int id) {
