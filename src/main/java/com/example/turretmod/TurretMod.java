@@ -99,6 +99,24 @@ public class TurretMod {
     public static final DeferredHolder<SoundEvent, SoundEvent> JET_LOOP = sound("jet_loop");
     public static final DeferredHolder<SoundEvent, SoundEvent> JET_RIFLE_SHOT = sound("jet_rifle_shot");
 
+    // Erad MK3 drop pod (separate from the turret drop pod above)
+    public static final DeferredItem<EradBeaconItem> ERAD_BEACON = ITEMS.registerItem("erad_beacon", EradBeaconItem::new,
+            new net.minecraft.world.item.Item.Properties().stacksTo(16));
+    public static final DeferredHolder<EntityType<?>, EntityType<EradFlare>> ERAD_FLARE =
+            ENTITIES.register("erad_flare", () -> EntityType.Builder.<EradFlare>of(EradFlare::new, MobCategory.MISC)
+                    .sized(0.25F, 0.25F).clientTrackingRange(6).updateInterval(2).build("erad_flare"));
+    public static final DeferredHolder<EntityType<?>, EntityType<EradPod>> ERAD_POD =
+            ENTITIES.register("erad_pod", () -> EntityType.Builder.<EradPod>of(EradPod::new, MobCategory.MISC)
+                    .sized(3F, 4F).clientTrackingRange(12).updateInterval(200).fireImmune().build("erad_pod"));
+    public static final DeferredHolder<EntityType<?>, EntityType<DropTrooper>> DROP_TROOPER =
+            ENTITIES.register("drop_trooper", () -> EntityType.Builder.<DropTrooper>of(DropTrooper::new, MobCategory.MISC)
+                    .sized(0.7F, 1.95F).clientTrackingRange(8).build("drop_trooper"));
+    public static final DeferredHolder<SoundEvent, SoundEvent> ERAD_IMPACT = sound("erad_impact");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ERAD_HATCH = sound("erad_hatch");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ERAD_DEPLOY = sound("erad_deploy");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ERAD_PLASMA = sound("erad_plasma");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ERAD_HIT = sound("erad_hit");
+
     // War Strider
     public static final DeferredBlock<StriderFactoryBlock> WAR_FACTORY = BLOCKS.registerBlock("war_factory",
             StriderFactoryBlock::new, BlockBehaviour.Properties.of().strength(4F, 1200F).requiresCorrectToolForDrops()
@@ -245,6 +263,7 @@ public class TurretMod {
             event.accept(ARTILLERY_SHELL.get());
             event.accept(SILO_ITEM.get());
             event.accept(WAR_FACTORY_ITEM.get());
+            event.accept(ERAD_BEACON.get());
             event.accept(BARRACKS_ITEM.get());
             event.accept(PATROL_MARKER.get());
             event.accept(RANGE_UPGRADE.get());
@@ -255,6 +274,7 @@ public class TurretMod {
 
     private void attributes(EntityAttributeCreationEvent event) {
         event.put(SOLDIER.get(), Soldier.createAttributes().build());
+        event.put(DROP_TROOPER.get(), DropTrooper.createAttributes().build());
         event.put(WAR_STRIDER.get(), WarStrider.createAttributes().build());
     }
 

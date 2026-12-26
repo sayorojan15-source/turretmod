@@ -33,7 +33,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /** One class for all the units; the unit type and rank decide how it fights. */
-public class Soldier extends PathfinderMob {
+public class Soldier extends PathfinderMob implements Gunner {
     public static final int IDLE = 0, AIM = 1, RELOAD = 2;
 
     private static final EntityDataAccessor<Integer> UNIT =
@@ -215,14 +215,16 @@ public class Soldier extends PathfinderMob {
     }
 
     private boolean isEnemy(Mob mob) {
-        if (mob == this || mob instanceof Soldier || !mob.isAlive() || mob.isInvulnerable()) return false;
+        if (mob == this || mob instanceof Soldier || mob instanceof DropTrooper || !mob.isAlive() || mob.isInvulnerable()) return false;
         TargetMode group = TargetMode.of(mob);
         if (group == TargetMode.HOSTILE) return true;
         // Neutral mobs only once they start a fight with our side.
-        return group == TargetMode.NEUTRAL && (mob.getTarget() instanceof Player || mob.getTarget() instanceof Soldier);
+        return group == TargetMode.NEUTRAL && (mob.getTarget() instanceof Player || mob.getTarget() instanceof Soldier
+                || mob.getTarget() instanceof DropTrooper);
     }
 
     /** Also used by bullets, rockets and flames, so nothing friendly ever gets hurt. */
+    @Override
     public boolean canHarm(LivingEntity entity) {
         return entity instanceof Mob mob && isEnemy(mob);
     }

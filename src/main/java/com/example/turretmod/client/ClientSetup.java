@@ -7,6 +7,7 @@ import com.example.turretmod.DropPodBlockEntity;
 import com.example.turretmod.SiloBlockEntity;
 import com.example.turretmod.Soldier;
 import com.example.turretmod.TurretBlockEntity;
+import com.example.turretmod.EradPod;
 import com.example.turretmod.TurretMod;
 import com.example.turretmod.WarStrider;
 import net.minecraft.client.renderer.entity.ThrownItemRenderer;
@@ -30,6 +31,10 @@ public class ClientSetup {
         Soldier.clientSpray = UnitSounds::spray;
         Soldier.clientJet = UnitSounds::jet;
         WarStrider.clientTick = StriderClient::tick;
+        EradPod.clientTick = EradClient::tick;
+        event.registerEntityRenderer(TurretMod.ERAD_POD.get(), EradPodRenderer::new);
+        event.registerEntityRenderer(TurretMod.DROP_TROOPER.get(), DropTrooperRenderer::new);
+        event.registerEntityRenderer(TurretMod.ERAD_FLARE.get(), net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
         event.registerEntityRenderer(TurretMod.WAR_STRIDER.get(), StriderRenderer::new);
         event.registerBlockEntityRenderer(TurretMod.WAR_FACTORY_BE.get(), StriderFactoryRenderer::new);
         SiloBlockEntity.clientEffects = ArtilleryFx::silo;

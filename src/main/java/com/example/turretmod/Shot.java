@@ -23,11 +23,12 @@ import java.util.Set;
 
 /** A bullet, rocket or plasma bolt fired by a soldier. It only ever hits enemies and walls. */
 public class Shot extends Entity {
-    public static final int BULLET = 0, ROCKET = 1, PLASMA = 2;
+    public static final int BULLET = 0, ROCKET = 1, PLASMA = 2, HEAVY = 3; // HEAVY: the drop troopers' bolt
     private static final EntityDataAccessor<Integer> KIND =
             SynchedEntityData.defineId(Shot.class, EntityDataSerializers.INT);
 
-    private Soldier owner;
+    private LivingEntity owner;
+    private Gunner gunner;
     private float damage;
     private final Set<Integer> pierced = new HashSet<>();
 
@@ -37,7 +38,12 @@ public class Shot extends Entity {
     }
 
     public void launch(Soldier soldier, int kind, float power, Vec3 from, Vec3 velocity) {
-        owner = soldier;
+        launch(soldier, soldier, kind, power, from, velocity);
+    }
+
+    public void launch(LivingEntity shooter, Gunner rules, int kind, float power, Vec3 from, Vec3 velocity) {
+        owner = shooter;
+        gunner = rules;
         damage = power;
         entityData.set(KIND, kind);
         setPos(from);
@@ -73,6 +79,9 @@ public class Shot extends Entity {
                     level().addParticle(ParticleTypes.SMOKE, at.x, at.y, at.z, 0, 0.01, 0);
                 }
                 level().addParticle(ParticleTypes.FLAME, from.x, from.y, from.z, 0, 0, 0);
+            } else if (kind() == HEAVY) {
+                level().addParticle(ParticleTypes.SOUL_FIRE_FLAME, from.x, from.y, from.z, 0, 0, 0);
+                level().addParticle(ParticleTypes.ELECTRIC_SPARK, from.x, from.y, from.z, 0, 0, 0);
             } else if (kind() == PLASMA) {
                 level().addParticle(ParticleTypes.ELECTRIC_SPARK, from.x, from.y, from.z, 0, 0, 0);
             }
@@ -88,7 +97,7 @@ public class Shot extends Entity {
         Vec3 end = wall.getType() == HitResult.Type.MISS ? to : wall.getLocation();
 
         for (LivingEntity entity : level().getEntitiesOfClass(LivingEntity.class,
-                new AABB(from, end).inflate(1), e -> owner.canHarm(e))) {
+                new AABB(from, end).inflate(1), e -> gunner.canHarm(e))) {
             AABB box = entity.getBoundingBox().inflate(0.25);
             if (pierced.contains(entity.getId()) || (!box.contains(from) && box.clip(from, end).isEmpty())) continue;
             if (kind() == ROCKET) {
@@ -96,6 +105,11 @@ public class Shot extends Entity {
                 return;
             }
             strike(entity, damage);
+            if (kind() == HEAVY) {
+                splash(entity.getBoundingBox().getCenter());
+                discard();
+                return;
+            }
             pierced.add(entity.getId());
             // Plasma goes through up to three enemies, bullets stop at the first.
             if (kind() == BULLET || pierced.size() >= 3) {
@@ -105,6 +119,7 @@ public class Shot extends Entity {
         }
         if (wall.getType() != HitResult.Type.MISS) {
             if (kind() == ROCKET) explode(end);
+            if (kind() == HEAVY) splash(end);
             discard();
             return;
         }
@@ -115,9 +130,17 @@ public class Shot extends Entity {
         entity.invulnerableTime = 0;
         if (entity.hurt(damageSources().mobAttack(owner), amount)) {
             Vec3 push = getDeltaMovement().normalize();
-            entity.knockback(kind() == PLASMA ? 0.5 : 0.12, -push.x, -push.z);
+            entity.knockback(kind() == PLASMA ? 0.5 : kind() == HEAVY ? 0.25 : 0.12, -push.x, -push.z);
             entity.hurtMarked = true;
         }
+    }
+
+    /** The burst of blue where a heavy bolt lands. Looks only: the damage is the direct hit. */
+    private void splash(Vec3 at) {
+        ServerLevel level = (ServerLevel) level();
+        level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, at.x, at.y, at.z, 12, 0.1, 0.1, 0.1, 0.09);
+        level.sendParticles(ParticleTypes.ELECTRIC_SPARK, at.x, at.y, at.z, 16, 0.15, 0.15, 0.15, 0.4);
+        level.playSound(null, at.x, at.y, at.z, TurretMod.ERAD_HIT.get(), SoundSource.NEUTRAL, 0.8F, 0.9F + random.nextFloat() * 0.2F);
     }
 
     private void explode(Vec3 at) {
@@ -126,7 +149,7 @@ public class Shot extends Entity {
         level.sendParticles(ParticleTypes.LAVA, at.x, at.y, at.z, 5, 0.3, 0.3, 0.3, 0);
         level.playSound(null, at.x, at.y, at.z, TurretMod.ROCKET_EXPLODE.get(), SoundSource.NEUTRAL, 0.6F, 1.35F);
         for (LivingEntity entity : level.getEntitiesOfClass(LivingEntity.class, new AABB(at, at).inflate(2.5),
-                e -> owner.canHarm(e))) {
+                e -> gunner.canHarm(e))) {
             double distance = entity.getBoundingBox().getCenter().distanceTo(at);
             if (distance <= 2.5) strike(entity, damage * (float) (1 - distance / 5));
         }

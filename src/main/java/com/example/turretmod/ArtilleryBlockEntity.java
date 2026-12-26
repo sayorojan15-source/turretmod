@@ -178,7 +178,7 @@ public class ArtilleryBlockEntity extends BlockEntity implements MenuProvider {
     /** Only mobs of a chosen group. Players, soldiers, villagers, golems, pets and mounts are always safe. */
     public static boolean canHarm(Mob mob, int modes) {
         if (!mob.isAlive() || mob.isInvulnerable() || mob.isLeashed()) return false;
-        if (mob instanceof Soldier || mob instanceof WarStrider || mob instanceof AbstractVillager || mob instanceof IronGolem
+        if (mob instanceof Soldier || mob instanceof DropTrooper || mob instanceof WarStrider || mob instanceof AbstractVillager || mob instanceof IronGolem
                 || mob instanceof SnowGolem || mob instanceof Allay) return false;
         if (mob.getPassengers().stream().anyMatch(rider -> rider instanceof Player)) return false;
         TargetMode group = TargetMode.of(mob);

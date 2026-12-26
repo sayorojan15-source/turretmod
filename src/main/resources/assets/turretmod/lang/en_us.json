@@ -163,5 +163,15 @@
  "subtitles.turretmod.strider_mg": "Strider fires",
  "subtitles.turretmod.strider_minigun": "Miniguns roar",
  "subtitles.turretmod.strider_grenade": "Grenade launched",
- "subtitles.turretmod.strider_deploy": "Hangar clanks"
+ "subtitles.turretmod.strider_deploy": "Hangar clanks",
+ "subtitles.turretmod.erad_impact": "Drop pod slams down",
+ "subtitles.turretmod.erad_hatch": "Pod hatches lower",
+ "subtitles.turretmod.erad_deploy": "Troopers deploy",
+ "subtitles.turretmod.erad_plasma": "Heavy plasma gun fires",
+ "subtitles.turretmod.erad_hit": "Plasma bursts",
+ "item.turretmod.erad_beacon": "Erad MK3 Drop Beacon",
+ "entity.turretmod.erad_pod": "Erad MK3 Drop Pod",
+ "entity.turretmod.erad_flare": "Erad MK3 Beacon",
+ "entity.turretmod.drop_trooper": "GDA Drop Trooper",
+ "message.turretmod.erad_blocked": "The Erad MK3 needs solid ground under open sky"
 }

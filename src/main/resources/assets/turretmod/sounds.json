@@ -500,5 +500,50 @@
     "attenuation_distance": 32
    }
   ]
+ },
+ "erad_impact": {
+  "subtitle": "subtitles.turretmod.erad_impact",
+  "sounds": [
+   {
+    "name": "turretmod:erad_impact",
+    "attenuation_distance": 96
+   }
+  ]
+ },
+ "erad_hatch": {
+  "subtitle": "subtitles.turretmod.erad_hatch",
+  "sounds": [
+   {
+    "name": "turretmod:erad_hatch",
+    "attenuation_distance": 40
+   }
+  ]
+ },
+ "erad_deploy": {
+  "subtitle": "subtitles.turretmod.erad_deploy",
+  "sounds": [
+   {
+    "name": "turretmod:erad_deploy",
+    "attenuation_distance": 32
+   }
+  ]
+ },
+ "erad_plasma": {
+  "subtitle": "subtitles.turretmod.erad_plasma",
+  "sounds": [
+   {
+    "name": "turretmod:erad_plasma",
+    "attenuation_distance": 40
+   }
+  ]
+ },
+ "erad_hit": {
+  "subtitle": "subtitles.turretmod.erad_hit",
+  "sounds": [
+   {
+    "name": "turretmod:erad_hit",
+    "attenuation_distance": 24
+   }
+  ]
  }
 }
