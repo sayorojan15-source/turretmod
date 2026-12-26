@@ -38,7 +38,11 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-public class ArtilleryBlockEntity extends BlockEntity implements MenuProvider {
+public class ArtilleryBlockEntity extends BlockEntity implements MenuProvider, Armoured {
+    public static final float MAX_HEALTH = 300F;
+    private float health = MAX_HEALTH;
+    private TurretHull hull;
+
     public static final int SHELLS = 0, OPTICS = 1, ROUNDS = 2, SLOTS = 3;
 
     public final ItemStackHandler items = new ItemStackHandler(SLOTS) {
@@ -132,6 +136,7 @@ public class ArtilleryBlockEntity extends BlockEntity implements MenuProvider {
                 case 2 -> reload;
                 case 3 -> loaded ? 1 : 0;
                 case 4 -> range();
+                case 5 -> (int) Math.ceil(health);
                 default -> 0;
             };
         }
@@ -142,7 +147,7 @@ public class ArtilleryBlockEntity extends BlockEntity implements MenuProvider {
 
         @Override
         public int getCount() {
-            return 5;
+            return 6;
         }
     };
 
@@ -178,7 +183,7 @@ public class ArtilleryBlockEntity extends BlockEntity implements MenuProvider {
     /** Only mobs of a chosen group. Players, soldiers, villagers, golems, pets and mounts are always safe. */
     public static boolean canHarm(Mob mob, int modes) {
         if (!mob.isAlive() || mob.isInvulnerable() || mob.isLeashed()) return false;
-        if (mob instanceof Soldier || mob instanceof DropTrooper || mob instanceof WarStrider || mob instanceof AbstractVillager || mob instanceof IronGolem
+        if (mob instanceof Soldier || mob instanceof DropTrooper || mob instanceof WarStrider || mob instanceof BehemothTank || mob instanceof AbstractVillager || mob instanceof IronGolem
                 || mob instanceof SnowGolem || mob instanceof Allay) return false;
         if (mob.getPassengers().stream().anyMatch(rider -> rider instanceof Player)) return false;
         TargetMode group = TargetMode.of(mob);
@@ -187,7 +192,20 @@ public class ArtilleryBlockEntity extends BlockEntity implements MenuProvider {
 
     private record Solution(float yaw, float pitch, Vec3 from, Vec3 to, double apex, int flight) {}
 
+    @Override
+    public float health() { return health; }
+
+    @Override
+    public float maxHealth() { return MAX_HEALTH; }
+
+    @Override
+    public void setHealth(float value) {
+        health = Math.min(MAX_HEALTH, value);
+        setChanged();
+    }
+
     private void serverTick(ServerLevel level) {
+        hull = TurretHull.keep(level, hull, TurretMod.ARTILLERY_HULL.get(), this, Vec3.atBottomCenterOf(worldPosition));
         boolean changed = false;
         if (!loaded && reload == 0 && !items.getStackInSlot(SHELLS).isEmpty()) {
             items.extractItem(SHELLS, 1, false);
@@ -395,6 +413,7 @@ public class ArtilleryBlockEntity extends BlockEntity implements MenuProvider {
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
+        tag.putFloat("Health", health);
         writeAim(tag);
         tag.put("Items", items.serializeNBT(registries));
         tag.putInt("Modes", modes);
@@ -404,6 +423,7 @@ public class ArtilleryBlockEntity extends BlockEntity implements MenuProvider {
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
+        if (tag.contains("Health")) health = tag.getFloat("Health");
         aimYaw = tag.getFloat("Yaw");
         aimPitch = tag.contains("Pitch") ? tag.getFloat("Pitch") : Ballistics.REST_PITCH;
         tracking = tag.getBoolean("Tracking");

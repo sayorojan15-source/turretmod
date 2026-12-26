@@ -8,6 +8,8 @@
   "turretmod:barracks",
   "turretmod:artillery",
   "turretmod:boulder_silo",
-  "turretmod:war_factory"
+  "turretmod:war_factory",
+    "turretmod:behemoth_factory",
+    "turretmod:behemoth_part"
  ]
 }

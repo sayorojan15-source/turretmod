@@ -28,8 +28,8 @@ public class ArtilleryShell extends Entity implements IEntityWithComplexSpawn {
     private int flight = 1;
     private float damage;
     private int modes;
-    public static final int SHELL = 0, BOULDER = 1, GRENADE = 2;
-    private int kind; // howitzer shell, silo boulder or strider grenade
+    public static final int SHELL = 0, BOULDER = 1, GRENADE = 2, CANNON = 3, ROCKET = 4;
+    private int kind; // howitzer shell, silo boulder, strider grenade, tank shell or tank rocket
 
     public static Consumer<ArtilleryShell> clientTick = shell -> {};
 
@@ -57,7 +57,8 @@ public class ArtilleryShell extends Entity implements IEntityWithComplexSpawn {
     }
 
     private double blast() {
-        return kind == BOULDER ? Ballistics.BOULDER_BLAST : kind == GRENADE ? 3.0 : Ballistics.BLAST;
+        return kind == BOULDER ? Ballistics.BOULDER_BLAST : kind == GRENADE ? 3.0
+                : kind == CANNON ? 2.6 : kind == ROCKET ? 2.2 : Ballistics.BLAST;
     }
 
     public int flight() {
@@ -151,7 +152,8 @@ public class ArtilleryShell extends Entity implements IEntityWithComplexSpawn {
         }
         PacketDistributor.sendToPlayersNear(level, null, at.x, at.y, at.z, 192,
                 new ArtilleryFxPayload(kind == BOULDER ? ArtilleryFxPayload.BOULDER
-                        : kind == GRENADE ? ArtilleryFxPayload.GRENADE : ArtilleryFxPayload.IMPACT, blockPosition(), at, 0F, 0F));
+                        : kind == GRENADE || kind == ROCKET ? ArtilleryFxPayload.GRENADE
+                        : kind == CANNON ? ArtilleryFxPayload.CANNON : ArtilleryFxPayload.IMPACT, blockPosition(), at, 0F, 0F));
         discard();
     }
 

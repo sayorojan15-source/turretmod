@@ -24,7 +24,7 @@ public class ArtilleryShellRenderer extends EntityRenderer<ArtilleryShell> {
     @Override
     public void render(ArtilleryShell shell, float yaw, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
         Vec3 d = shell.getDeltaMovement();
-        if (shell.kind() == ArtilleryShell.GRENADE) {
+        if (shell.kind() == ArtilleryShell.GRENADE || shell.kind() == ArtilleryShell.ROCKET) {
             pose.pushPose();
             pose.mulPose(Axis.YP.rotationDegrees((float) (Mth.atan2(d.x, d.z) * Mth.RAD_TO_DEG)));
             pose.mulPose(Axis.XP.rotationDegrees((float) (-Mth.atan2(d.y, d.horizontalDistance()) * Mth.RAD_TO_DEG)));

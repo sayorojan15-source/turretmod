@@ -545,5 +545,41 @@
     "attenuation_distance": 24
    }
   ]
+ },
+ "behemoth_cannon": {
+  "subtitle": "subtitles.turretmod.behemoth_cannon",
+  "sounds": [
+   {
+    "name": "turretmod:behemoth_cannon",
+    "attenuation_distance": 64
+   }
+  ]
+ },
+ "behemoth_laser_charge": {
+  "subtitle": "subtitles.turretmod.behemoth_laser_charge",
+  "sounds": [
+   {
+    "name": "turretmod:behemoth_laser_charge",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "behemoth_laser_fire": {
+  "subtitle": "subtitles.turretmod.behemoth_laser_fire",
+  "sounds": [
+   {
+    "name": "turretmod:behemoth_laser_fire",
+    "attenuation_distance": 80
+   }
+  ]
+ },
+ "behemoth_engine": {
+  "subtitle": "subtitles.turretmod.behemoth_engine",
+  "sounds": [
+   {
+    "name": "turretmod:behemoth_engine",
+    "attenuation_distance": 24
+   }
+  ]
  }
 }
