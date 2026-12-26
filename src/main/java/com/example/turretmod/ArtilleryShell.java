@@ -28,6 +28,7 @@ public class ArtilleryShell extends Entity implements IEntityWithComplexSpawn {
     private int flight = 1;
     private float damage;
     private int modes;
+    private boolean boulder; // thrown by the silo: a rock with a smaller blast
 
     public static Consumer<ArtilleryShell> clientTick = shell -> {};
 
@@ -46,6 +47,18 @@ public class ArtilleryShell extends Entity implements IEntityWithComplexSpawn {
         setPos(start);
     }
 
+    public void makeBoulder() {
+        boulder = true;
+    }
+
+    public boolean boulder() {
+        return boulder;
+    }
+
+    private double blast() {
+        return boulder ? Ballistics.BOULDER_BLAST : Ballistics.BLAST;
+    }
+
     public int flight() {
         return flight;
     }
@@ -60,6 +73,7 @@ public class ArtilleryShell extends Entity implements IEntityWithComplexSpawn {
         for (double d : to) buffer.writeDouble(d);
         buffer.writeDouble(apex);
         buffer.writeVarInt(flight);
+        buffer.writeBoolean(boulder);
     }
 
     @Override
@@ -68,6 +82,7 @@ public class ArtilleryShell extends Entity implements IEntityWithComplexSpawn {
         for (int i = 0; i < 3; i++) to[i] = buffer.readDouble();
         apex = buffer.readDouble();
         flight = Math.max(1, buffer.readVarInt());
+        boulder = buffer.readBoolean();
     }
 
     @Override
@@ -114,14 +129,14 @@ public class ArtilleryShell extends Entity implements IEntityWithComplexSpawn {
     private void detonate(Vec3 at) {
         ServerLevel level = (ServerLevel) level();
         Vec3 eye = at.add(0, 0.6, 0);
-        for (Mob mob : level.getEntitiesOfClass(Mob.class, new AABB(at, at).inflate(Ballistics.BLAST),
+        for (Mob mob : level.getEntitiesOfClass(Mob.class, new AABB(at, at).inflate(blast()),
                 mob -> ArtilleryBlockEntity.canHarm(mob, modes))) {
             Vec3 middle = mob.getBoundingBox().getCenter();
             AABB box = mob.getBoundingBox();
             double distance = new Vec3(Math.max(box.minX, Math.min(at.x, box.maxX)),
                     Math.max(box.minY, Math.min(at.y, box.maxY)),
                     Math.max(box.minZ, Math.min(at.z, box.maxZ))).distanceTo(at);
-            float amount = Ballistics.blastDamage(damage, distance);
+            float amount = Ballistics.blastDamage(damage, distance, blast());
             // Solid cover protects.
             if (amount <= 0 || level.clip(new ClipContext(eye, middle, ClipContext.Block.COLLIDER,
                     ClipContext.Fluid.NONE, CollisionContext.empty())).getType() != HitResult.Type.MISS) continue;
@@ -134,7 +149,7 @@ public class ArtilleryShell extends Entity implements IEntityWithComplexSpawn {
             }
         }
         PacketDistributor.sendToPlayersNear(level, null, at.x, at.y, at.z, 192,
-                new ArtilleryFxPayload(ArtilleryFxPayload.IMPACT, blockPosition(), at, 0F, 0F));
+                new ArtilleryFxPayload(boulder ? ArtilleryFxPayload.BOULDER : ArtilleryFxPayload.IMPACT, blockPosition(), at, 0F, 0F));
         discard();
     }
 

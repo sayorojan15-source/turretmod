@@ -24,6 +24,16 @@ public class ArtilleryShellRenderer extends EntityRenderer<ArtilleryShell> {
     @Override
     public void render(ArtilleryShell shell, float yaw, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
         Vec3 d = shell.getDeltaMovement();
+        if (shell.boulder()) { // a tumbling rock
+            float spin = (shell.tickCount + partial) * 17F;
+            pose.pushPose();
+            pose.mulPose(Axis.YP.rotationDegrees(spin * 0.4F));
+            pose.mulPose(Axis.XP.rotationDegrees(spin));
+            ArtilleryRenderer.draw("boulder", pose, buffers, light, OverlayTexture.NO_OVERLAY);
+            pose.popPose();
+            super.render(shell, yaw, partial, pose, buffers, light);
+            return;
+        }
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees((float) (Mth.atan2(d.x, d.z) * Mth.RAD_TO_DEG)));
         pose.mulPose(Axis.XP.rotationDegrees((float) (-Mth.atan2(d.y, d.horizontalDistance()) * Mth.RAD_TO_DEG)));

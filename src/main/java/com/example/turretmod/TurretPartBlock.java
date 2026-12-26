@@ -44,7 +44,7 @@ public class TurretPartBlock extends Block {
 
     private static boolean isCore(BlockState state) {
         return state.is(TurretMod.HEAVY_TURRET.get()) || state.is(TurretMod.BARRACKS.get())
-                || state.is(TurretMod.ARTILLERY.get());
+                || state.is(TurretMod.ARTILLERY.get()) || state.is(TurretMod.SILO.get());
     }
 
     @Override
@@ -64,6 +64,8 @@ public class TurretPartBlock extends Block {
         if (player instanceof ServerPlayer serverPlayer
                 && level.getBlockEntity(core) instanceof MenuProvider menu) {
             serverPlayer.openMenu(menu, core);
+        } else if (player instanceof ServerPlayer && level.getBlockEntity(core) instanceof SiloBlockEntity silo) {
+            silo.cycleMode(player);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }

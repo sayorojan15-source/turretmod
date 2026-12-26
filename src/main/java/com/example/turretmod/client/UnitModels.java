@@ -24,7 +24,7 @@ public final class UnitModels {
     public static final ResourceLocation ATLAS = texture("atlas");
     public static final ResourceLocation FX = texture("fx");
     private static final int FULL_BRIGHT = 0xF000F0;
-    private static final float ATLAS_SIZE = 512F;
+    private static final float ATLAS_SIZE = 1024F;
     private static Map<String, List<Box>> parts;
 
     private record Box(float x, float y, float z, float w, float h, float d, boolean glow, int[] uv) {}

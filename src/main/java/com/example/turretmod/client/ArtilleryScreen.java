@@ -72,6 +72,21 @@ public class ArtilleryScreen extends AbstractContainerScreen<ArtilleryMenu> {
         g.drawString(font, playerInventoryTitle, 8, 107, DIM, false);
     }
 
+    private static SimpleSoundInstance openSound;
+    private boolean opened; // init() runs again when the window is resized
+
+    @Override
+    protected void init() {
+        super.init();
+        if (opened) return;
+        opened = true;
+        // Reopening quickly must not stack the sound on itself.
+        if (openSound == null || !minecraft.getSoundManager().isActive(openSound)) {
+            openSound = SimpleSoundInstance.forUI(TurretMod.ARTILLERY_UI_OPEN.get(), 1F, 0.8F);
+            minecraft.getSoundManager().play(openSound);
+        }
+    }
+
     private void click(net.minecraft.sounds.SoundEvent sound) {
         minecraft.getSoundManager().play(SimpleSoundInstance.forUI(sound, 1F, 0.8F));
     }

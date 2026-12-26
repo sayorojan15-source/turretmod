@@ -7,7 +7,8 @@ public enum UnitType {
     TROOPER(2, 16, 30, 18),
     RIOTER(3, 14, 80, 12),
     RAIL(4, 24, 32, 22),
-    FLAME(4, 20, 44, 6);
+    FLAME(4, 20, 44, 6),
+    JET(4, 32, 40, 20);
 
     public final int level, cost, health, range;
 

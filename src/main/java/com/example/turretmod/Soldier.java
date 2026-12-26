@@ -24,6 +24,7 @@ import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -31,7 +32,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** One class for all five units; the unit type and rank decide how it fights. */
+/** One class for all the units; the unit type and rank decide how it fights. */
 public class Soldier extends PathfinderMob {
     public static final int IDLE = 0, AIM = 1, RELOAD = 2;
 
@@ -47,6 +48,8 @@ public class Soldier extends PathfinderMob {
             SynchedEntityData.defineId(Soldier.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> SPRAYING =
             SynchedEntityData.defineId(Soldier.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> FLYING =
+            SynchedEntityData.defineId(Soldier.class, EntityDataSerializers.BOOLEAN);
 
     private BlockPos home;
     private Mob target;
@@ -60,14 +63,18 @@ public class Soldier extends PathfinderMob {
     private int routeSeen;
     private int reloadSoundIn, bashSoundCooldown;
     private boolean synced; // client: has read the counters once
+    private Vec3 flyGoal;   // jet troopers: where a long patrol leg is taking them
+    private boolean landing; // jet troopers: easing down on the thrusters
 
     /** Set by the client so this class never touches client code. */
     public static Consumer<Soldier> clientShot = soldier -> {};
     public static Consumer<Soldier> clientSpray = soldier -> {};
+    public static Consumer<Soldier> clientJet = soldier -> {};
 
     // Client-side animation
     public float aim, oldAim;
     public int shotAge = 100, bashAge = 100, reloadTime;
+    public float fly, oldFly; // 0 on the ground, 1 in full flight
     public int sprayTicks, sprayStop; // how long the flamer has sprayed, and since it stopped
     private int seenShots, seenBashes;
     private int bashWindup; // server: ticks until a bash lands
@@ -94,6 +101,7 @@ public class Soldier extends PathfinderMob {
         builder.define(SHOTS, 0);
         builder.define(BASHES, 0);
         builder.define(SPRAYING, false);
+        builder.define(FLYING, false);
     }
 
     @Override
@@ -105,6 +113,7 @@ public class Soldier extends PathfinderMob {
     public int rank() { return entityData.get(RANK); }
     public int action() { return entityData.get(ACTION); }
     public boolean spraying() { return entityData.get(SPRAYING); }
+    public boolean flying() { return entityData.get(FLYING); }
     public BlockPos home() { return home; }
 
     /** Called when the barracks deploys this soldier. */
@@ -126,7 +135,7 @@ public class Soldier extends PathfinderMob {
             case FLAME -> 0.19;
             case TROOPER -> 0.24;
             case RAIL -> 0.26;
-            case RIOTER -> 0.29;
+            case RIOTER -> 0.36;
             default -> 0.3;
         });
         setHealth(Math.min(getHealth(), getMaxHealth()));
@@ -139,6 +148,7 @@ public class Soldier extends PathfinderMob {
             case RIOTER -> 12;
             case RAIL -> 5;
             case FLAME -> 60;
+            case JET -> 30;
         };
     }
 
@@ -149,6 +159,7 @@ public class Soldier extends PathfinderMob {
             case RIOTER -> 45;
             case RAIL -> 70;
             case FLAME -> 60;
+            case JET -> 55;
         };
     }
 
@@ -192,6 +203,7 @@ public class Soldier extends PathfinderMob {
             burst = 0;
             patrol(level);
         }
+        if (unit() == UnitType.JET) jet(level);
         entityData.set(SPRAYING, spraying);
         entityData.set(ACTION, reloading > 0 ? RELOAD : target != null ? AIM : IDLE);
     }
@@ -240,6 +252,11 @@ public class Soldier extends PathfinderMob {
     }
 
     private void move(double distance, boolean sees) {
+        if (unit() == UnitType.JET) { // flight is steered every tick in jet()
+            getNavigation().stop();
+            if (sees) face(target);
+            return;
+        }
         // Riot troopers always close in, even while shooting.
         if (unit() == UnitType.RIOTER) {
             if (distance > 2.0 || !sees) {
@@ -300,6 +317,10 @@ public class Soldier extends PathfinderMob {
                     burst = 4;
                     cooldown = 30;
                 }
+                case JET -> {
+                    burst = 4;
+                    cooldown = 20;
+                }
                 case RAIL -> {
                     burst = 1;
                     cooldown = 40;
@@ -324,13 +345,12 @@ public class Soldier extends PathfinderMob {
 
         int kind = Shot.BULLET;
         float damage = 3F;
+        if (unit() == UnitType.SCOUT) {
+            // Pistol 1, first rifle 0.5 a bullet, second rifle 1 a bullet.
+            damage = rank() == 2 ? 0.5F : 1F;
+        }
         double speed = 3.0;
         switch (unit()) {
-            case SCOUT -> {
-                if (rank() >= 2) {
-                    damage = rank() >= 3 ? 3F : 2.5F;
-                }
-            }
             case TROOPER -> {
                 kind = Shot.ROCKET;
                 damage = 7F;
@@ -381,7 +401,9 @@ public class Soldier extends PathfinderMob {
             double length = to.length();
             if (length > 6.5 || (length > 1.2 && to.normalize().dot(dir) < 0.85) || !hasLineOfSight(mob)) continue;
             mob.invulnerableTime = 0;
+            Vec3 motion = mob.getDeltaMovement();
             mob.hurt(damageSources().mobAttack(this), 1.5F);
+            mob.setDeltaMovement(motion); // fire does not push: undo the knockback that came with the hit
             mob.igniteForSeconds(3F);
         }
     }
@@ -405,7 +427,13 @@ public class Soldier extends PathfinderMob {
             // Spread out a little so the squad does not stand in one spot.
             double x = point.getX() + 0.5 + (getId() % 3 - 1) * 0.9;
             double z = point.getZ() + 0.5 + (getId() / 3 % 3 - 1) * 0.9;
-            if (distanceToSqr(x, point.getY(), z) < 6) {
+            if (unit() == UnitType.JET && jetTravel(level, x, point.getY(), z)) {
+                patrolStuck += 10;
+                if (patrolStuck > 900 && points.size() > 1) {
+                    patrolStuck = 0;
+                    patrolIndex++;
+                }
+            } else if (distanceToSqr(x, point.getY(), z) < 6) {
                 getNavigation().stop();
                 patrolWait += 10;
                 patrolStuck = 0;
@@ -419,6 +447,9 @@ public class Soldier extends PathfinderMob {
             } else if (!marchTo(level, x, point.getY(), z)) {
                 marchTo(level, point.getX() + 0.5, point.getY(), point.getZ() + 0.5);
             }
+        } else if (unit() == UnitType.JET
+                && jetTravel(level, home.getX() + 0.5, home.getY(), home.getZ() + 0.5)) {
+            return;
         } else if (distanceToSqr(Vec3.atCenterOf(home)) > 64) {
             getNavigation().moveTo(home.getX() + 0.5, home.getY(), home.getZ() + 0.5, 0.8);
         } else if (getNavigation().isDone() && random.nextInt(12) == 0) {
@@ -437,6 +468,69 @@ public class Soldier extends PathfinderMob {
             if (hop != null && getNavigation().moveTo(hop.getX() + 0.5, hop.getY(), hop.getZ() + 0.5, 0.8)) return true;
         }
         return getNavigation().moveTo(x, y, z, 0.8);
+    }
+
+    // ---------------- jet pack ----------------
+
+    /** Decides whether a patrol leg is long enough to fly. Under a roof the trooper walks. */
+    private boolean jetTravel(ServerLevel level, double x, double y, double z) {
+        double dx = x - getX(), dz = z - getZ();
+        double flat = dx * dx + dz * dz;
+        // Takes off beyond 14 blocks and stays up until 5 from the goal.
+        boolean go = level.canSeeSky(blockPosition().above()) && flat > (flyGoal == null ? 14 * 14 : 5 * 5);
+        flyGoal = go ? new Vec3(x, y, z) : null;
+        if (go) getNavigation().stop();
+        return go;
+    }
+
+    private void jet(ServerLevel level) {
+        Vec3 goal = null;
+        if (target != null) {
+            flyGoal = null;
+            // Hover about nine blocks out and five up, climbing higher to see over cover.
+            boolean sees = hasLineOfSight(target);
+            double dx = getX() - target.getX(), dz = getZ() - target.getZ();
+            double flat = Math.sqrt(dx * dx + dz * dz);
+            double x = getX(), z = getZ();
+            double wanted = sees ? 9 : 5;
+            if (flat > wanted + 1.5 || flat < 5) {
+                double nx = flat < 0.01 ? 1 : dx / flat, nz = flat < 0.01 ? 0 : dz / flat;
+                x = target.getX() + nx * wanted;
+                z = target.getZ() + nz * wanted;
+            }
+            goal = new Vec3(x, target.getY() + (sees ? 5 : 9), z);
+        } else if (flyGoal != null) {
+            Vec3 ahead = flyGoal.subtract(position()).multiply(1, 0, 1).normalize().scale(4).add(position());
+            int ground = Math.max(surface(level, getX(), getZ()), surface(level, ahead.x, ahead.z));
+            goal = new Vec3(flyGoal.x, Math.max(flyGoal.y, ground) + 5, flyGoal.z);
+        }
+
+        if (goal != null) {
+            setNoGravity(true);
+            landing = true;
+            Vec3 push = goal.add(0, Math.sin(tickCount * 0.15) * 0.3, 0).subtract(position()).scale(0.15);
+            if (push.length() > 0.42) push = push.normalize().scale(0.42);
+            if (horizontalCollision) push = new Vec3(push.x, 0.3, push.z); // climb over walls
+            if (onGround() && push.y < 0.2) push = new Vec3(push.x, 0.2, push.z);
+            setDeltaMovement(getDeltaMovement().lerp(push, 0.35));
+        } else {
+            setNoGravity(false);
+            if (onGround() || isInWater()) landing = false;
+            else if (landing && getDeltaMovement().y < -0.22) { // thrusters soften the drop
+                setDeltaMovement(getDeltaMovement().x * 0.9, -0.22, getDeltaMovement().z * 0.9);
+            }
+        }
+        resetFallDistance();
+        entityData.set(FLYING, goal != null || landing && !onGround());
+    }
+
+    private static int surface(ServerLevel level, double x, double z) {
+        return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Mth.floor(x), Mth.floor(z));
+    }
+
+    @Override
+    public boolean causeFallDamage(float distance, float multiplier, DamageSource source) {
+        return unit() != UnitType.JET && super.causeFallDamage(distance, multiplier, source);
     }
 
     // ---------------- damage and death ----------------
@@ -507,6 +601,12 @@ public class Soldier extends PathfinderMob {
             seenShots = entityData.get(SHOTS);
             seenBashes = entityData.get(BASHES);
         }
+        oldFly = fly;
+        fly = Mth.clamp(fly + (flying() ? 0.15F : -0.15F), 0F, 1F);
+        if (flying()) {
+            clientJet.accept(this);
+            jetEffects();
+        }
         if (shotAge < 100) shotAge++;
         if (bashAge < 100) bashAge++;
         if (entityData.get(SHOTS) != seenShots) {
@@ -532,6 +632,21 @@ public class Soldier extends PathfinderMob {
         } else if (sprayTicks > 0 && ++sprayStop > 12) {
             sprayTicks = 0;
             sprayStop = 0;
+        }
+    }
+
+    /** Flame and exhaust from the two nozzles on the back. */
+    private void jetEffects() {
+        Vec3 look = Vec3.directionFromRotation(0, yBodyRot);
+        Vec3 back = position().add(0, 0.75, 0).subtract(look.scale(0.38));
+        for (int side = -1; side <= 1; side += 2) {
+            double x = back.x - look.z * side * 0.2, z = back.z + look.x * side * 0.2;
+            level().addParticle(ParticleTypes.FLAME, x, back.y, z, random.nextGaussian() * 0.01, -0.22,
+                    random.nextGaussian() * 0.01);
+            if (tickCount % 3 == 0) {
+                level().addParticle(ParticleTypes.SMOKE, x, back.y - 0.3, z, random.nextGaussian() * 0.03, -0.12,
+                        random.nextGaussian() * 0.03);
+            }
         }
     }
 

@@ -137,6 +137,7 @@ public class SoldierRenderer extends EntityRenderer<Soldier> {
             case RIOTER -> "rioter";
             case RAIL -> "rail";
             case FLAME -> "flame";
+            case JET -> "jet";
         };
         float bodyYaw = Mth.rotLerp(partial, soldier.yBodyRotO, soldier.yBodyRot);
         float headYaw = Mth.clamp(Mth.wrapDegrees(Mth.rotLerp(partial, soldier.yHeadRotO, soldier.yHeadRot) - bodyYaw), -55F, 55F);
@@ -144,7 +145,8 @@ public class SoldierRenderer extends EntityRenderer<Soldier> {
         float aim = smooth(Mth.lerp(partial, soldier.oldAim, soldier.aim));
         float time = soldier.tickCount + partial + (soldier.getId() % 17) * 7;
         float walk = soldier.walkAnimation.position(partial);
-        float stride = Math.min(1F, soldier.walkAnimation.speed(partial) * 1.8F);
+        float fly = smooth(Mth.lerp(partial, soldier.oldFly, soldier.fly));
+        float stride = Math.min(1F, soldier.walkAnimation.speed(partial) * 1.8F) * (1F - fly); // no strides in the air
         float shot = soldier.shotAge + partial;          // ticks since the last shot
         float bashAge = soldier.bashAge + partial;
         float reload = soldier.reloadTime > 0
@@ -179,6 +181,7 @@ public class SoldierRenderer extends EntityRenderer<Soldier> {
             case RIOTER -> { crouch = 14; legSwing = 46; knee = 68; leanIdle = 9; leanWalk = 22; rollWalk = 2.5F; stance = 3.5F; lift = 1.1F; }
             case RAIL -> { crouch = 9; legSwing = 28; knee = 40; leanIdle = 2; leanWalk = 6; rollWalk = 3.5F; stance = 3.5F; lift = .9F; }
             case FLAME -> { crouch = 12; legSwing = 23; knee = 28; leanIdle = 9; leanWalk = 13; rollWalk = 6; stance = 4.5F; lift = .6F; }
+            case JET -> { crouch = 8; legSwing = 34; knee = 50; leanIdle = 6; leanWalk = 12; rollWalk = 2; stance = 3; lift = .8F; }
             default -> { crouch = 4; legSwing = 40; knee = 58; leanIdle = 2; leanWalk = 8; rollWalk = 1.5F; stance = 1F; lift = .7F; }
         }
 
@@ -194,6 +197,7 @@ public class SoldierRenderer extends EntityRenderer<Soldier> {
 
         // Long guns are fired with the left shoulder forward.
         switch (unit) {
+            case JET -> { p.twist += Mth.lerp(aim, -12F, -26F); p.lean += fly * 9F - kick * 3F; p.roll += sway * 2.5F * fly; }
             case SCOUT -> p.twist += rank >= 2 ? Mth.lerp(aim, -10F, -28F) : -4F * aim;
             case TROOPER -> p.twist += -20F;
             case RAIL -> { p.twist += Mth.lerp(aim, -12F, -26F) + kick * 9F; p.lean -= kick * 13F; p.hipZ -= kick * 1.6F; }
@@ -211,12 +215,14 @@ public class SoldierRenderer extends EntityRenderer<Soldier> {
             float forward = crouch * 0.8F + Mth.sin(cycle) * legSwing * stride + (i == 1 ? p.stepF : -p.stepB);
             float bend = crouch * 1.6F + Math.max(0F, Mth.cos(cycle)) * knee * stride + 6F * stride
                     + (i == 1 ? p.stepF * 0.8F : p.stepB * 0.2F);
+            forward = Mth.lerp(fly, forward, i == 1 ? 30F : 4F); // legs trail loose in flight
+            bend = Mth.lerp(fly, bend, i == 1 ? 58F : 28F);
             thigh[i] = forward;
             shin[i] = bend;
             float height = 6F * Mth.cos(forward * Mth.DEG_TO_RAD) + 6F * Mth.cos((forward - bend) * Mth.DEG_TO_RAD);
             lowest = Math.max(lowest, height);
         }
-        p.hipY = lowest + Math.abs(Mth.sin(phase)) * lift * stride;
+        p.hipY = Mth.lerp(fly, lowest + Math.abs(Mth.sin(phase)) * lift * stride, 11.6F + Mth.sin(time * 0.15F) * 0.4F);
 
         pose.pushPose();
         turnY(-bodyYaw);
@@ -256,13 +262,14 @@ public class SoldierRenderer extends EntityRenderer<Soldier> {
         turnZ(-p.roll * 0.6F);
         turnX(headPitch * look + tuck * 14F - p.lean * 0.85F);
         part(skin + "_head");
+        if (unit == UnitType.JET && aim > 0.5F) laser("laser_green", 5.2F, 7F, 4.4F, 1.6F);
         pose.popPose();
         pose.popPose();
 
         V[] shoulder = new V[2];
         for (int i = 0; i < 2; i++) {
             int side = i == 0 ? RIGHT : LEFT;
-            float wide = unit == UnitType.RAIL || unit == UnitType.FLAME ? 6.2F : 5.6F;
+            float wide = unit == UnitType.RAIL || unit == UnitType.FLAME || unit == UnitType.JET ? 6.2F : 5.6F;
             shoulder[i] = new V(side * wide, 10.2F + breath * 0.25F, 0).rotX(p.lean).rotZ(p.roll).rotY(p.twist);
         }
 
@@ -277,7 +284,9 @@ public class SoldierRenderer extends EntityRenderer<Soldier> {
             case TROOPER -> launcher(c);
             case RAIL -> railgun(c);
             case FLAME -> flamer(c, spray);
+            case JET -> jetRifle(c);
         }
+        if (fly > 0.05F) thrusters(p, time, fly);
         pose.popPose(); // hips
         pose.popPose();
 
@@ -379,6 +388,56 @@ public class SoldierRenderer extends EntityRenderer<Soldier> {
         part("w_rifle");
         if (rank >= 3) part("w_scope");
         flash(0, 1.45F, 16.2F, 8F, c.shot, 0, c.soldier.recoilSeed());
+        pose.popPose();
+    }
+
+    /** A thin beam of light; length is in multiples of the 16 pixel part. */
+    private void laser(String name, float x, float y, float z, float length) {
+        joint(new V(x, y, z));
+        pose.scale(1F, 1F, length);
+        part(name);
+        pose.popPose();
+    }
+
+    /** Fire out of both nozzles of the pack. The origin is at the hips. */
+    private void thrusters(Pose p, float time, float fly) {
+        pose.pushPose();
+        turnY(p.twist);
+        turnZ(p.roll);
+        turnX(p.lean);
+        Quaternionf camera = entityRenderDispatcher.cameraOrientation();
+        for (int side = -1; side <= 1; side += 2) {
+            joint(new V(side * 3.4F, -0.4F, -6.6F));
+            float flicker = 0.85F + Mth.sin(time * 4.7F + side) * 0.15F;
+            Effects.sprite(pose, buffers, camera, 0, -1F, 0, 4.5F * fly * flicker, time * 40F * side, 4, 2, 220);
+            turnX(90F); // the tongue runs along +z, which now points down
+            Effects.tongue(pose, buffers, 0, 0, 0, 13F * fly * flicker, 3.6F * fly, time * 53F, 0);
+            pose.popPose();
+        }
+        pose.popPose();
+    }
+
+    private void jetRifle(Frame c) {
+        Held idle = new Held(new V(-3.6F, 6F + c.bounce, 5F), 18F, 40F, 0F);
+        Held aimed = new Held(new V(-2F, 7.8F + c.bounce * 0.4F, 6F - c.kick * 1.4F), c.headPitch - c.kick * 6F, 0F, 0F);
+        Held gun = blend(idle, aimed, c.aim);
+        if (c.tuck > 0) gun = blend(gun, new Held(new V(-2.8F, 6.4F, 5.2F), -18F, 28F, -20F), c.tuck);
+
+        V support = gun.point(0.3F, -0.4F, 7.6F);
+        if (c.reload >= 0) {
+            V belt = new V(4.5F, 0.5F, 3.5F);
+            V well = gun.point(0, -4.5F, 3.9F);
+            if (c.reload < 0.3F) support = support.lerp(well, ramp(c.reload, 0.1F, 0.28F));
+            else if (c.reload < 0.5F) support = well.lerp(belt, ramp(c.reload, 0.3F, 0.48F));
+            else if (c.reload < 0.72F) support = belt.lerp(well, ramp(c.reload, 0.52F, 0.7F));
+            else support = well.lerp(support, ramp(c.reload, 0.74F, 0.9F));
+        }
+        reach(c, RIGHT, gun.point(0, -1.3F, 0));
+        reach(c, LEFT, support);
+        hold(gun);
+        part("w_jetrifle");
+        if (c.aim > 0.5F) laser("laser_yellow", 0F, -0.9F, 12F, 1.5F);
+        flash(0, 1.3F, 21F, 8F, c.shot, 0, c.soldier.recoilSeed());
         pose.popPose();
     }
 

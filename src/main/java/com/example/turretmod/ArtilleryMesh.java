@@ -11,7 +11,8 @@ import java.util.Map;
  */
 public final class ArtilleryMesh {
     /** Tiles of artillery.png, four to a row. */
-    public static final int OLIVE = 0, DARK = 1, GUNMETAL = 2, GREY = 3, BLACK = 4, STEEL = 5, BRASS = 6, RED = 7, GLOW = 8;
+    public static final int OLIVE = 0, DARK = 1, GUNMETAL = 2, GREY = 3, BLACK = 4, STEEL = 5, BRASS = 6, RED = 7, GLOW = 8,
+            STONE = 9, HAZARD = 10;
     /** Where the barrel turns, above and behind the middle of the base. */
     public static final float PIVOT_Y = 40F, PIVOT_Z = -2F;
     public static final float MUZZLE = 59F;
@@ -221,6 +222,82 @@ public final class ArtilleryMesh {
         tube(DARK, DARK, 2, 0, 0, 0, -3F, 3F, 2.4F, 2.4F, 10);
         tube(RED, RED, 2, 0, 0, 0, 1F, 2F, 2.55F, 2.55F, 10);
         tube(GUNMETAL, STEEL, 2, 0, 0, 0, 3F, 7.5F, 2.4F, 0.4F, 10);
+        silo();
+    }
+
+    // ---------------- the boulder silo ----------------
+
+    /** Centred on the middle of its 2 by 2 footprint, ground at y = 0. */
+    private static void silo() {
+        begin("silo_base");
+        box(DARK, -16F, 0F, -16F, 16F, 2F, 16F);                      // apron
+        for (int i = 0; i < 4; i++) {                                 // the four walls of the shaft housing
+            turned(i, OLIVE, -13.5F, 2F, 9.6F, 9.6F, 11F, 13.5F);
+            turned(i, HAZARD, -13.7F, 11F, 9.6F, 9.6F, 12F, 13.7F);
+            turned(i, GREY, -8F, 2F, 13.5F, 8F, 8.5F, 15F);           // bolted armour plate
+            turned(i, GUNMETAL, -6.5F, 8.5F, 13.5F, 6.5F, 10F, 14.4F);
+            for (int bolt = -1; bolt <= 1; bolt += 2) {
+                turned(i, STEEL, bolt * 6F - 0.6F, 3.2F, 15F, bolt * 6F + 0.6F, 4.4F, 15.5F);
+                turned(i, STEEL, bolt * 6F - 0.6F, 6.2F, 15F, bolt * 6F + 0.6F, 7.4F, 15.5F);
+            }
+            turned(i, BLACK, -3F, 4F, 14.9F, 3F, 6.6F, 15.2F);        // vent
+            turned(i, BLACK, -9.6F, 2F, 9.3F, 9.6F, 11F, 9.6F);       // shaft lining
+        }
+        box(BLACK, -9.4F, 2F, -9.4F, 9.4F, 2.2F, 9.4F);               // the dark at the bottom
+        for (int x = -1; x <= 1; x += 2) {
+            for (int z = -1; z <= 1; z += 2) {                        // corner bastions with warning lamps
+                box(GUNMETAL, x * 16F, 0F, z * 16F, x * 10.6F, 14F, z * 10.6F);
+                box(DARK, x * 15.4F, 14F, z * 15.4F, x * 11.2F, 15F, z * 11.2F);
+                tube(RED, RED, 1, x * 13.3F, 0, z * 13.3F, 15F, 16.2F, 1.1F, 0.8F, 6);
+            }
+        }
+        for (int side = -1; side <= 1; side += 2) {                   // door rails
+            box(STEEL, -16F, 12F, side * 9.9F, 16F, 12.7F, side * 11F);
+        }
+        tube(GUNMETAL, STEEL, 2, -15F, 6F, 0, -10.6F, 10.6F, 1.1F, 1.1F, 8);  // hydraulic lines
+        tube(BRASS, STEEL, 2, -15F, 3.4F, 0, -10.6F, 10.6F, 0.7F, 0.7F, 6);
+        tube(GREY, BLACK, 1, 13.3F, 0, 13.3F, 16.2F, 20F, 0.5F, 0.5F, 6);     // sensor mast
+        box(DARK, 11.8F, 19F, 12.6F, 14.8F, 21F, 14F);
+        box(GLOW, 12.6F, 19.6F, 14F, 14F, 20.4F, 14.2F);
+
+        begin("silo_door"); // the half on +x; drawn a second time turned round
+        box(GUNMETAL, 0.05F, 12F, -9.8F, 10F, 13.4F, 9.8F);
+        box(HAZARD, 0.05F, 13.4F, -9.8F, 2.2F, 13.7F, 9.8F);
+        box(GREY, 3.4F, 13.4F, -7.6F, 8.8F, 14.1F, 7.6F);
+        for (int z = -1; z <= 1; z += 2) {
+            box(STEEL, 4.2F, 14.1F, z * 6.6F, 8F, 14.4F, z * 5.4F);
+        }
+        box(BLACK, 5.4F, 14.1F, -2.4F, 6.8F, 14.9F, 2.4F);
+
+        begin("silo_ram"); // the launch plate under the boulder
+        tube(STEEL, STEEL, 1, 0, 0, 0, -8F, 3F, 2.2F, 2.2F, 8);
+        tube(GUNMETAL, DARK, 1, 0, 0, 0, 3F, 4.6F, 7.2F, 7.2F, 12);
+
+        begin("boulder"); // centred on the origin, lumpy
+        float[] ys = {-7.6F, -5.2F, -1.6F, 2.4F, 5.6F, 7.4F};
+        float[] rs = {3F, 6.4F, 8F, 7.6F, 5.4F, 2.4F};
+        float[][][] rings = new float[ys.length][8][];
+        for (int r = 0; r < ys.length; r++) {
+            for (int i = 0; i < 8; i++) {
+                double angle = i * Math.PI / 4 + r * 0.3;
+                float lump = 1F + 0.16F * (float) Math.sin(i * 2.7 + r * 4.1) + 0.08F * (float) Math.cos(i * 5.3 - r);
+                rings[r][i] = v(Math.sin(angle) * rs[r] * lump, ys[r] + Math.sin(i * 3.1 + r) * 0.7,
+                        Math.cos(angle) * rs[r] * lump);
+            }
+        }
+        for (int r = 0; r + 1 < ys.length; r++) loft(STONE, STONE, rings[r], rings[r + 1]);
+    }
+
+    /** A box given as if it faced +z, then turned a quarter turn {@code turns} times. */
+    private static void turned(int turns, int mat, float x0, float y0, float z0, float x1, float y1, float z1) {
+        for (int i = 0; i < turns; i++) {
+            float a = z0, b = z1, c = -x1, d = -x0;
+            x0 = a;
+            x1 = b;
+            z0 = c;
+            z1 = d;
+        }
+        box(mat, x0, y0, z0, x1, y1, z1);
     }
 
     // ---------------- the moving joints ----------------

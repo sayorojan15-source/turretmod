@@ -313,12 +313,13 @@ public class ArtilleryBlockEntity extends BlockEntity implements MenuProvider {
             double apex = Ballistics.apex(distance, arc);
             float elevation = Ballistics.elevation(distance, rise, apex);
             Vec3 from = muzzle(heading, elevation);
-            if (clear(level, from, to, apex)) return new Solution(heading, elevation, from, to, apex, flight);
+            if (clear(level, from, to, apex, 2.5)) return new Solution(heading, elevation, from, to, apex, flight);
         }
         return null;
     }
 
-    private static boolean clear(ServerLevel level, Vec3 from, Vec3 to, double apex) {
+    /** Whether the arc is free until within {@code slack} blocks of its end. */
+    static boolean clear(ServerLevel level, Vec3 from, Vec3 to, double apex, double slack) {
         double[] a = {from.x, from.y, from.z}, b = {to.x, to.y, to.z}, p = new double[3];
         Vec3 last = from;
         for (int i = 1; i <= 24; i++) {
@@ -327,7 +328,7 @@ public class ArtilleryBlockEntity extends BlockEntity implements MenuProvider {
             if (!level.isLoaded(BlockPos.containing(next))) return false;
             HitResult hit = level.clip(new ClipContext(last, next, ClipContext.Block.COLLIDER,
                     ClipContext.Fluid.NONE, CollisionContext.empty()));
-            if (hit.getType() != HitResult.Type.MISS && hit.getLocation().distanceTo(to) > 2.5) return false;
+            if (hit.getType() != HitResult.Type.MISS && hit.getLocation().distanceTo(to) > slack) return false;
             last = next;
         }
         return true;

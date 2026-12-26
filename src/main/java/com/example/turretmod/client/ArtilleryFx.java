@@ -4,6 +4,8 @@ import com.example.turretmod.ArtilleryBlockEntity;
 import com.example.turretmod.ArtilleryFxPayload;
 import com.example.turretmod.ArtilleryMesh;
 import com.example.turretmod.ArtilleryShell;
+import com.example.turretmod.Ballistics;
+import com.example.turretmod.SiloBlockEntity;
 import com.example.turretmod.TurretMod;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -15,6 +17,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
@@ -59,6 +62,7 @@ public final class ArtilleryFx {
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null) return;
         if (fx.kind() == ArtilleryFxPayload.FIRE) fire(level, fx);
+        else if (fx.kind() == ArtilleryFxPayload.BOULDER) boulderImpact(level, fx.at());
         else impact(level, fx.at());
     }
 
@@ -115,6 +119,45 @@ public final class ArtilleryFx {
         ArtilleryShake.add(at, 3.5F, 40, 16);
     }
 
+    /** The silo's launch: hatch, steam, then the thump that throws the rock. */
+    public static void silo(SiloBlockEntity silo) {
+        if (silo.fireAge > 40 || !(silo.getLevel() instanceof ClientLevel level)) return;
+        Vec3 centre = silo.centre(), mouth = centre.add(0, 0.85, 0);
+        if (silo.fireAge == 0) sound(TurretMod.SILO_HATCH.get(), mouth, 1.2F, 0.7F);
+        if (silo.fireAge < 10) {
+            particle(level, ParticleTypes.CLOUD, mouth.add(spread(0.25), 0, spread(0.25)), spread(0.04), 0.03, spread(0.04));
+        }
+        if (silo.fireAge == Ballistics.SILO_WINDUP) {
+            sound(TurretMod.SILO_LAUNCH.get(), mouth, 2.5F, 1.35F);
+            for (int i = 0; i < 18; i++) {
+                particle(level, ParticleTypes.LARGE_SMOKE, mouth.add(spread(0.3), 0, spread(0.3)),
+                        spread(0.05), 0.08 + Math.abs(spread(0.14)), spread(0.05));
+                double angle = i * Math.PI / 9;
+                particle(level, ParticleTypes.CLOUD, mouth.add(Math.cos(angle) * 0.7, 0, Math.sin(angle) * 0.7),
+                        Math.cos(angle) * 0.18, 0.02, Math.sin(angle) * 0.18);
+            }
+            dust(level, centre, 1.1, 2.6, 34, 0.25);
+            ArtilleryShake.add(centre, 1.2F, 16, 9);
+        } else if (silo.fireAge > Ballistics.SILO_WINDUP && silo.fireAge % 3 == 0) {
+            particle(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, mouth.add(spread(0.2), 0, spread(0.2)), 0, 0.03, 0);
+        }
+    }
+
+    private static void boulderImpact(ClientLevel level, Vec3 at) {
+        sound(TurretMod.SILO_IMPACT.get(), at, 3F, 1.25F + RANDOM.nextFloat() * 0.15F);
+        BlockParticleOption rock = new BlockParticleOption(ParticleTypes.BLOCK, Blocks.COBBLESTONE.defaultBlockState());
+        particle(level, ParticleTypes.EXPLOSION, at.add(0, 0.5, 0), 0, 0, 0);
+        for (int i = 0; i < 40; i++) {
+            particle(level, rock, at.add(spread(0.3), 0.3, spread(0.3)), spread(0.25), Math.abs(spread(0.3)), spread(0.25));
+        }
+        for (int i = 0; i < 14; i++) {
+            particle(level, ParticleTypes.LARGE_SMOKE, at.add(spread(0.8), 0.2, spread(0.8)),
+                    spread(0.05), 0.03, spread(0.05));
+        }
+        dust(level, at, 0.3, 3, 45, 0.4);
+        ArtilleryShake.add(at, 1.8F, 20, 10);
+    }
+
     /** Smoke that trails from the barrel after a shot. */
     public static void gun(ArtilleryBlockEntity gun) {
         if (gun.fireAge >= 70 || gun.fireAge % 3 != 0 || !(gun.getLevel() instanceof ClientLevel level)) return;
@@ -129,6 +172,12 @@ public final class ArtilleryFx {
     public static void shell(ArtilleryShell shell) {
         if (!(shell.level() instanceof ClientLevel level)) return;
         Vec3 step = shell.getDeltaMovement();
+        if (shell.boulder()) { // grit shaken loose, no burning trail
+            particle(level, new BlockParticleOption(ParticleTypes.BLOCK, Blocks.COBBLESTONE.defaultBlockState()),
+                    shell.position(), spread(0.05), 0, spread(0.05));
+            if (shell.tickCount % 2 == 0) particle(level, ParticleTypes.SMOKE, shell.position().subtract(step), 0, 0.01, 0);
+            return;
+        }
         for (int i = 0; i < 3; i++) {
             particle(level, ParticleTypes.SMOKE, shell.position().subtract(step.scale(i / 3.0)), 0, 0.01, 0);
         }

@@ -10,6 +10,20 @@ public final class Ballistics {
     /** Arc heights tried in turn, as a fraction of the distance, until one clears the terrain. */
     public static final double[] ARCS = {0.35, 0.6, 0.2};
 
+    // Boulder silo
+    public static final int SILO_RANGE = 40, SILO_RELOAD = 80, SILO_WINDUP = 14;
+    public static final float BOULDER_DAMAGE = 16F, BOULDER_BLAST = 3.5F;
+    public static final int SILO_ARCS = 3;
+
+    /** Boulders are lobbed high to drop in behind walls; each try goes higher than the last. */
+    public static double siloApex(double distance, int attempt) {
+        return Math.max(8 * (attempt + 1), distance * new double[]{0.4, 0.8, 1.3}[attempt]);
+    }
+
+    public static int siloFlightTicks(double distance, double apex) {
+        return 18 + (int) Math.round(distance * 0.4 + apex * 0.5);
+    }
+
     /** Reload moments, in ticks since the shot. */
     public static final int BREECH_OPEN = 56, SHELL_UP = 82, RAM = 132, BREECH_CLOSE = 158;
 
@@ -53,8 +67,12 @@ public final class Ballistics {
 
     /** Full damage in the middle of the blast, a third at its edge, nothing beyond. */
     public static float blastDamage(float full, double distance) {
-        if (distance > BLAST) return 0F;
-        double near = Math.max(0, distance - 1.5) / (BLAST - 1.5);
+        return blastDamage(full, distance, BLAST);
+    }
+
+    public static float blastDamage(float full, double distance, double blast) {
+        if (distance > blast) return 0F;
+        double near = Math.max(0, distance - 1.5) / (blast - 1.5);
         return (float) (full * (1 - near * 0.67));
     }
 

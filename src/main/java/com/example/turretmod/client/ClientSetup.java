@@ -4,6 +4,7 @@ import com.example.turretmod.ArtilleryBlockEntity;
 import com.example.turretmod.ArtilleryFxPayload;
 import com.example.turretmod.ArtilleryShell;
 import com.example.turretmod.DropPodBlockEntity;
+import com.example.turretmod.SiloBlockEntity;
 import com.example.turretmod.Soldier;
 import com.example.turretmod.TurretBlockEntity;
 import com.example.turretmod.TurretMod;
@@ -26,6 +27,9 @@ public class ClientSetup {
         event.registerBlockEntityRenderer(TurretMod.ARTILLERY_BE.get(), ArtilleryRenderer::new);
         event.registerEntityRenderer(TurretMod.ARTILLERY_SHELL_ENTITY.get(), ArtilleryShellRenderer::new);
         Soldier.clientSpray = UnitSounds::spray;
+        Soldier.clientJet = UnitSounds::jet;
+        SiloBlockEntity.clientEffects = ArtilleryFx::silo;
+        event.registerBlockEntityRenderer(TurretMod.SILO_BE.get(), SiloRenderer::new);
         event.registerBlockEntityRenderer(TurretMod.TURRET_BE.get(), TurretRenderer::new);
         DropPodBlockEntity.clientSounds = DropPodSounds::tick;
         DropPodBlockEntity.clientImpact = ScreenShake::impact;

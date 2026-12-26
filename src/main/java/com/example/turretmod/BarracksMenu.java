@@ -9,7 +9,7 @@ import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.item.ItemStack;
 
 public class BarracksMenu extends AbstractContainerMenu {
-    public static final int UPGRADE = 5, CLEAR_PATROL = 6, DISMISS = 7;
+    public static final int UPGRADE = 10, CLEAR_PATROL = 11, DISMISS = 12;
     private final BlockPos pos;
     private final Player player;
     private final ContainerData data;

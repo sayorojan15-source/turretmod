@@ -12,7 +12,7 @@ import java.util.function.Consumer;
 
 /** Tells nearby clients to stage a shot or an impact. Particles, sound and shake are all made client side. */
 public record ArtilleryFxPayload(int kind, BlockPos gun, Vec3 at, float yaw, float pitch) implements CustomPacketPayload {
-    public static final int FIRE = 0, IMPACT = 1;
+    public static final int FIRE = 0, IMPACT = 1, BOULDER = 2;
     public static final Type<ArtilleryFxPayload> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath(TurretMod.MODID, "artillery_fx"));
     public static final StreamCodec<RegistryFriendlyByteBuf, ArtilleryFxPayload> CODEC = StreamCodec.of(

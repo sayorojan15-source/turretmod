@@ -19,6 +19,7 @@ public final class UnitSounds {
     private static final RandomSource RANDOM = RandomSource.create();
     private static final Map<SoundEvent, RallyMath.Limiter> LIMITS = new HashMap<>();
     private static final Map<Integer, FlameLoop> FLAMES = new HashMap<>();
+    private static final Map<Integer, JetLoop> JETS = new HashMap<>();
     private static final int MAX_FLAMES = 3;
 
     private UnitSounds() {}
@@ -49,6 +50,7 @@ public final class UnitSounds {
             case RAIL -> play(soldier, TurretMod.PLASMA_SHOT, 0.9F, 0.03F, 24);
             case FLAME -> { // the flamethrower loops instead
             }
+            case JET -> play(soldier, TurretMod.JET_RIFLE_SHOT, 0.7F, 0.04F, 6);
         }
     }
 
@@ -62,6 +64,44 @@ public final class UnitSounds {
         FLAMES.put(soldier.getId(), loop);
         play(soldier, TurretMod.FLAME_START, 0.65F, 0.04F, 10);
         Minecraft.getInstance().getSoundManager().play(loop);
+    }
+
+    /** Called every tick a jet trooper is in the air. */
+    public static void jet(Soldier soldier) {
+        JETS.values().removeIf(loop -> loop.isStopped() || loop.soldier.level() != soldier.level()
+                || !Minecraft.getInstance().getSoundManager().isActive(loop));
+        if (JETS.containsKey(soldier.getId()) || JETS.size() >= MAX_FLAMES) return;
+        if (soldier.distanceToSqr(Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()) > 32 * 32) return;
+        JetLoop loop = new JetLoop(soldier);
+        JETS.put(soldier.getId(), loop);
+        Minecraft.getInstance().getSoundManager().play(loop);
+    }
+
+    /** The thruster roar: swells on take-off and dies away after landing. */
+    private static final class JetLoop extends AbstractTickableSoundInstance {
+        private final Soldier soldier;
+
+        JetLoop(Soldier soldier) {
+            super(TurretMod.JET_LOOP.get(), SoundSource.NEUTRAL, RandomSource.create());
+            this.soldier = soldier;
+            looping = true;
+            delay = 0;
+            volume = 0.05F;
+            pitch = 1.6F;
+            x = soldier.getX();
+            y = soldier.getY() + 1;
+            z = soldier.getZ();
+        }
+
+        @Override
+        public void tick() {
+            boolean on = soldier.flying() && !soldier.isRemoved() && soldier.isAlive();
+            volume = Math.min(0.3F, volume + (on ? 0.04F : -0.05F));
+            x = soldier.getX();
+            y = soldier.getY() + 1;
+            z = soldier.getZ();
+            if (volume <= 0F) stop();
+        }
     }
 
     /** Fades in under the ignition and out under the shut-off. */

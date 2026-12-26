@@ -96,7 +96,23 @@ public class TurretMod {
     public static final List<DeferredHolder<SoundEvent, SoundEvent>> RELOCATION_LINES =
             IntStream.rangeClosed(1, 9).mapToObj(i -> sound("relocation" + i)).toList();
 
+    public static final DeferredHolder<SoundEvent, SoundEvent> JET_LOOP = sound("jet_loop");
+    public static final DeferredHolder<SoundEvent, SoundEvent> JET_RIFLE_SHOT = sound("jet_rifle_shot");
+
+    // Boulder silo
+    public static final DeferredBlock<SiloBlock> SILO = BLOCKS.registerBlock("boulder_silo", SiloBlock::new,
+            BlockBehaviour.Properties.of().strength(4F, 1200F).requiresCorrectToolForDrops()
+                    .sound(SoundType.METAL).noOcclusion().pushReaction(PushReaction.BLOCK));
+    public static final DeferredItem<?> SILO_ITEM = ITEMS.registerSimpleBlockItem(SILO);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SiloBlockEntity>> SILO_BE =
+            BLOCK_ENTITIES.register("boulder_silo",
+                    () -> BlockEntityType.Builder.of(SiloBlockEntity::new, SILO.get()).build(null));
+    public static final DeferredHolder<SoundEvent, SoundEvent> SILO_HATCH = sound("silo_hatch");
+    public static final DeferredHolder<SoundEvent, SoundEvent> SILO_LAUNCH = sound("silo_launch");
+    public static final DeferredHolder<SoundEvent, SoundEvent> SILO_IMPACT = sound("silo_impact");
+
     // Artillery
+    public static final DeferredHolder<SoundEvent, SoundEvent> ARTILLERY_UI_OPEN = sound("artillery_ui_open");
     public static final DeferredBlock<ArtilleryBlock> ARTILLERY = BLOCKS.registerBlock("artillery", ArtilleryBlock::new,
             BlockBehaviour.Properties.of().strength(4F, 1200F).requiresCorrectToolForDrops()
                     .sound(SoundType.METAL).noOcclusion().pushReaction(PushReaction.BLOCK));
@@ -206,6 +222,7 @@ public class TurretMod {
             event.accept(BEACON_BALL.get());
             event.accept(ARTILLERY_ITEM.get());
             event.accept(ARTILLERY_SHELL.get());
+            event.accept(SILO_ITEM.get());
             event.accept(BARRACKS_ITEM.get());
             event.accept(PATROL_MARKER.get());
             event.accept(RANGE_UPGRADE.get());

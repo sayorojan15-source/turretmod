@@ -127,5 +127,18 @@
  "subtitles.turretmod.artillery_impact": "Shell explodes",
  "subtitles.turretmod.artillery_whistle": "Incoming shell",
  "subtitles.turretmod.artillery_breech": "Breech clanks",
- "subtitles.turretmod.artillery_ram": "Shell rammed home"
+ "subtitles.turretmod.artillery_ram": "Shell rammed home",
+ "unit.turretmod.jet": "Jet Trooper",
+ "unit.turretmod.jet.info": "Flying rifleman",
+ "block.turretmod.boulder_silo": "Boulder Silo",
+ "message.turretmod.no_room_silo": "Needs a clear 2x2 (towards +X and +Z)",
+ "message.turretmod.silo_hostile": "Boulder Silo: targeting hostiles",
+ "message.turretmod.silo_both": "Boulder Silo: targeting hostiles and neutrals",
+ "message.turretmod.silo_hold": "Boulder Silo: holding fire",
+ "subtitles.turretmod.artillery_ui_open": "Howitzer console opens",
+ "subtitles.turretmod.jet_loop": "Jet pack roars",
+ "subtitles.turretmod.jet_rifle_shot": "Jet Trooper fires",
+ "subtitles.turretmod.silo_hatch": "Silo hatch opens",
+ "subtitles.turretmod.silo_launch": "Boulder launched",
+ "subtitles.turretmod.silo_impact": "Boulder lands"
 }

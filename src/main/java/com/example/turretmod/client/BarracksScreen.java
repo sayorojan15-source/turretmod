@@ -23,7 +23,7 @@ import java.util.Locale;
 
 public class BarracksScreen extends AbstractContainerScreen<BarracksMenu> {
     private static final int GREEN = 0xFF8CFF66, DIM = 0xFF4F6B3A, AMBER = 0xFFFFC233, RED = 0xFFFF4D3D;
-    private static final int ROW_Y = 48, ROW_H = 22, FOOT_Y = 162;
+    private static final int ROW_Y = 48, ROW_H = 22, FOOT_Y = 181;
     private static final int TAB_Y = 19, MAP_X = 8, MAP_Y = 36, SIDE_X = 158, SIDE_W = 74, CONFIRM_Y = 185;
 
     private boolean rally;                 // which tab is showing
@@ -36,7 +36,7 @@ public class BarracksScreen extends AbstractContainerScreen<BarracksMenu> {
     public BarracksScreen(BarracksMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
         imageWidth = 240;
-        imageHeight = 208;
+        imageHeight = 226;
     }
 
     @Override
