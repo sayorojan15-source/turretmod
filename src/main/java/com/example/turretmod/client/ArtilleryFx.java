@@ -63,6 +63,7 @@ public final class ArtilleryFx {
         if (level == null) return;
         if (fx.kind() == ArtilleryFxPayload.FIRE) fire(level, fx);
         else if (fx.kind() == ArtilleryFxPayload.BOULDER) boulderImpact(level, fx.at());
+        else if (fx.kind() == ArtilleryFxPayload.GRENADE) grenadeImpact(level, fx.at());
         else impact(level, fx.at());
     }
 
@@ -158,6 +159,16 @@ public final class ArtilleryFx {
         ArtilleryShake.add(at, 1.8F, 20, 10);
     }
 
+    private static void grenadeImpact(ClientLevel level, Vec3 at) {
+        sound(TurretMod.SILO_IMPACT.get(), at, 2F, 1.6F + RANDOM.nextFloat() * 0.2F);
+        particle(level, ParticleTypes.EXPLOSION, at.add(0, 0.4, 0), 0, 0, 0);
+        for (int i = 0; i < 8; i++) {
+            particle(level, ParticleTypes.LARGE_SMOKE, at.add(spread(0.6), 0.2, spread(0.6)), spread(0.04), 0.03, spread(0.04));
+            particle(level, ParticleTypes.FLAME, at.add(0, 0.2, 0), spread(0.14), Math.abs(spread(0.1)), spread(0.14));
+        }
+        dust(level, at, 0.2, 2, 16, 0.25);
+    }
+
     /** Smoke that trails from the barrel after a shot. */
     public static void gun(ArtilleryBlockEntity gun) {
         if (gun.fireAge >= 70 || gun.fireAge % 3 != 0 || !(gun.getLevel() instanceof ClientLevel level)) return;
@@ -172,7 +183,11 @@ public final class ArtilleryFx {
     public static void shell(ArtilleryShell shell) {
         if (!(shell.level() instanceof ClientLevel level)) return;
         Vec3 step = shell.getDeltaMovement();
-        if (shell.boulder()) { // grit shaken loose, no burning trail
+        if (shell.kind() == ArtilleryShell.GRENADE) {
+            particle(level, ParticleTypes.SMOKE, shell.position(), 0, 0, 0);
+            return;
+        }
+        if (shell.kind() == ArtilleryShell.BOULDER) { // grit shaken loose, no burning trail
             particle(level, new BlockParticleOption(ParticleTypes.BLOCK, Blocks.COBBLESTONE.defaultBlockState()),
                     shell.position(), spread(0.05), 0, spread(0.05));
             if (shell.tickCount % 2 == 0) particle(level, ParticleTypes.SMOKE, shell.position().subtract(step), 0, 0.01, 0);

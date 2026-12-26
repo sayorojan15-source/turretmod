@@ -99,6 +99,27 @@ public class TurretMod {
     public static final DeferredHolder<SoundEvent, SoundEvent> JET_LOOP = sound("jet_loop");
     public static final DeferredHolder<SoundEvent, SoundEvent> JET_RIFLE_SHOT = sound("jet_rifle_shot");
 
+    // War Strider
+    public static final DeferredBlock<StriderFactoryBlock> WAR_FACTORY = BLOCKS.registerBlock("war_factory",
+            StriderFactoryBlock::new, BlockBehaviour.Properties.of().strength(4F, 1200F).requiresCorrectToolForDrops()
+                    .sound(SoundType.METAL).noOcclusion().pushReaction(PushReaction.BLOCK));
+    public static final DeferredItem<?> WAR_FACTORY_ITEM = ITEMS.registerSimpleBlockItem(WAR_FACTORY);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<StriderFactoryBlockEntity>> WAR_FACTORY_BE =
+            BLOCK_ENTITIES.register("war_factory",
+                    () -> BlockEntityType.Builder.of(StriderFactoryBlockEntity::new, WAR_FACTORY.get()).build(null));
+    public static final DeferredHolder<MenuType<?>, MenuType<StriderFactoryMenu>> WAR_FACTORY_MENU =
+            MENUS.register("war_factory",
+                    () -> IMenuTypeExtension.create((id, inv, buf) -> new StriderFactoryMenu(id, inv, buf.readBlockPos())));
+    public static final DeferredHolder<EntityType<?>, EntityType<WarStrider>> WAR_STRIDER =
+            ENTITIES.register("war_strider", () -> EntityType.Builder.<WarStrider>of(WarStrider::new, MobCategory.MISC)
+                    .sized(2.3F, 4.3F).eyeHeight(3.4F).clientTrackingRange(8).build("war_strider"));
+    public static final DeferredHolder<SoundEvent, SoundEvent> STRIDER_STEP = sound("strider_step");
+    public static final DeferredHolder<SoundEvent, SoundEvent> STRIDER_SERVO = sound("strider_servo");
+    public static final DeferredHolder<SoundEvent, SoundEvent> STRIDER_MG = sound("strider_mg");
+    public static final DeferredHolder<SoundEvent, SoundEvent> STRIDER_MINIGUN = sound("strider_minigun");
+    public static final DeferredHolder<SoundEvent, SoundEvent> STRIDER_GRENADE = sound("strider_grenade");
+    public static final DeferredHolder<SoundEvent, SoundEvent> STRIDER_DEPLOY = sound("strider_deploy");
+
     // Boulder silo
     public static final DeferredBlock<SiloBlock> SILO = BLOCKS.registerBlock("boulder_silo", SiloBlock::new,
             BlockBehaviour.Properties.of().strength(4F, 1200F).requiresCorrectToolForDrops()
@@ -223,6 +244,7 @@ public class TurretMod {
             event.accept(ARTILLERY_ITEM.get());
             event.accept(ARTILLERY_SHELL.get());
             event.accept(SILO_ITEM.get());
+            event.accept(WAR_FACTORY_ITEM.get());
             event.accept(BARRACKS_ITEM.get());
             event.accept(PATROL_MARKER.get());
             event.accept(RANGE_UPGRADE.get());
@@ -233,6 +255,7 @@ public class TurretMod {
 
     private void attributes(EntityAttributeCreationEvent event) {
         event.put(SOLDIER.get(), Soldier.createAttributes().build());
+        event.put(WAR_STRIDER.get(), WarStrider.createAttributes().build());
     }
 
     // Lets hoppers feed ammo into the turret.

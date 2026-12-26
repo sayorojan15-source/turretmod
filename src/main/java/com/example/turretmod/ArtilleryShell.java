@@ -28,7 +28,8 @@ public class ArtilleryShell extends Entity implements IEntityWithComplexSpawn {
     private int flight = 1;
     private float damage;
     private int modes;
-    private boolean boulder; // thrown by the silo: a rock with a smaller blast
+    public static final int SHELL = 0, BOULDER = 1, GRENADE = 2;
+    private int kind; // howitzer shell, silo boulder or strider grenade
 
     public static Consumer<ArtilleryShell> clientTick = shell -> {};
 
@@ -47,16 +48,16 @@ public class ArtilleryShell extends Entity implements IEntityWithComplexSpawn {
         setPos(start);
     }
 
-    public void makeBoulder() {
-        boulder = true;
+    public void setKind(int value) {
+        kind = value;
     }
 
-    public boolean boulder() {
-        return boulder;
+    public int kind() {
+        return kind;
     }
 
     private double blast() {
-        return boulder ? Ballistics.BOULDER_BLAST : Ballistics.BLAST;
+        return kind == BOULDER ? Ballistics.BOULDER_BLAST : kind == GRENADE ? 3.0 : Ballistics.BLAST;
     }
 
     public int flight() {
@@ -73,7 +74,7 @@ public class ArtilleryShell extends Entity implements IEntityWithComplexSpawn {
         for (double d : to) buffer.writeDouble(d);
         buffer.writeDouble(apex);
         buffer.writeVarInt(flight);
-        buffer.writeBoolean(boulder);
+        buffer.writeVarInt(kind);
     }
 
     @Override
@@ -82,7 +83,7 @@ public class ArtilleryShell extends Entity implements IEntityWithComplexSpawn {
         for (int i = 0; i < 3; i++) to[i] = buffer.readDouble();
         apex = buffer.readDouble();
         flight = Math.max(1, buffer.readVarInt());
-        boulder = buffer.readBoolean();
+        kind = buffer.readVarInt();
     }
 
     @Override
@@ -149,7 +150,8 @@ public class ArtilleryShell extends Entity implements IEntityWithComplexSpawn {
             }
         }
         PacketDistributor.sendToPlayersNear(level, null, at.x, at.y, at.z, 192,
-                new ArtilleryFxPayload(boulder ? ArtilleryFxPayload.BOULDER : ArtilleryFxPayload.IMPACT, blockPosition(), at, 0F, 0F));
+                new ArtilleryFxPayload(kind == BOULDER ? ArtilleryFxPayload.BOULDER
+                        : kind == GRENADE ? ArtilleryFxPayload.GRENADE : ArtilleryFxPayload.IMPACT, blockPosition(), at, 0F, 0F));
         discard();
     }
 

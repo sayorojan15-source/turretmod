@@ -438,5 +438,67 @@
     "attenuation_distance": 16
    }
   ]
+ },
+ "strider_step": {
+  "subtitle": "subtitles.turretmod.strider_step",
+  "sounds": [
+   {
+    "name": "turretmod:strider_step",
+    "attenuation_distance": 32
+   }
+  ]
+ },
+ "strider_servo": {
+  "subtitle": "subtitles.turretmod.strider_servo",
+  "sounds": [
+   {
+    "name": "turretmod:strider_servo",
+    "attenuation_distance": 20
+   }
+  ]
+ },
+ "strider_grenade": {
+  "subtitle": "subtitles.turretmod.strider_grenade",
+  "sounds": [
+   {
+    "name": "turretmod:strider_grenade",
+    "attenuation_distance": 32
+   }
+  ]
+ },
+ "strider_mg": {
+  "subtitle": "subtitles.turretmod.strider_mg",
+  "sounds": [
+   {
+    "name": "turretmod:rifle_shot",
+    "attenuation_distance": 40
+   },
+   {
+    "name": "turretmod:rifle_shot2",
+    "attenuation_distance": 40
+   },
+   {
+    "name": "turretmod:rifle_shot3",
+    "attenuation_distance": 40
+   }
+  ]
+ },
+ "strider_minigun": {
+  "subtitle": "subtitles.turretmod.strider_minigun",
+  "sounds": [
+   {
+    "name": "turretmod:fire_loop",
+    "attenuation_distance": 40
+   }
+  ]
+ },
+ "strider_deploy": {
+  "subtitle": "subtitles.turretmod.strider_deploy",
+  "sounds": [
+   {
+    "name": "turretmod:artillery_breech",
+    "attenuation_distance": 32
+   }
+  ]
  }
 }

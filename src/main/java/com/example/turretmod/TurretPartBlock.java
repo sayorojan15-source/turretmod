@@ -44,7 +44,8 @@ public class TurretPartBlock extends Block {
 
     private static boolean isCore(BlockState state) {
         return state.is(TurretMod.HEAVY_TURRET.get()) || state.is(TurretMod.BARRACKS.get())
-                || state.is(TurretMod.ARTILLERY.get()) || state.is(TurretMod.SILO.get());
+                || state.is(TurretMod.ARTILLERY.get()) || state.is(TurretMod.SILO.get())
+                || state.is(TurretMod.WAR_FACTORY.get());
     }
 
     @Override

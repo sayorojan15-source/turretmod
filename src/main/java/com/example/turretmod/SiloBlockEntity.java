@@ -136,7 +136,7 @@ public class SiloBlockEntity extends BlockEntity {
         Solution led = solve(level, mob.position().add(velocity.scale(now.flight * 0.85)));
         Solution s = led != null ? led : now;
         ArtilleryShell boulder = new ArtilleryShell(TurretMod.ARTILLERY_SHELL_ENTITY.get(), level);
-        boulder.makeBoulder();
+        boulder.setKind(ArtilleryShell.BOULDER);
         boulder.launch(s.from, s.to, s.apex, s.flight, Ballistics.BOULDER_DAMAGE, modes());
         level.addFreshEntity(boulder);
         reload = Ballistics.SILO_RELOAD;

@@ -8,6 +8,7 @@ import com.example.turretmod.SiloBlockEntity;
 import com.example.turretmod.Soldier;
 import com.example.turretmod.TurretBlockEntity;
 import com.example.turretmod.TurretMod;
+import com.example.turretmod.WarStrider;
 import net.minecraft.client.renderer.entity.ThrownItemRenderer;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -28,6 +29,9 @@ public class ClientSetup {
         event.registerEntityRenderer(TurretMod.ARTILLERY_SHELL_ENTITY.get(), ArtilleryShellRenderer::new);
         Soldier.clientSpray = UnitSounds::spray;
         Soldier.clientJet = UnitSounds::jet;
+        WarStrider.clientTick = StriderClient::tick;
+        event.registerEntityRenderer(TurretMod.WAR_STRIDER.get(), StriderRenderer::new);
+        event.registerBlockEntityRenderer(TurretMod.WAR_FACTORY_BE.get(), StriderFactoryRenderer::new);
         SiloBlockEntity.clientEffects = ArtilleryFx::silo;
         event.registerBlockEntityRenderer(TurretMod.SILO_BE.get(), SiloRenderer::new);
         event.registerBlockEntityRenderer(TurretMod.TURRET_BE.get(), TurretRenderer::new);
@@ -45,5 +49,6 @@ public class ClientSetup {
         event.register(TurretMod.TURRET_MENU.get(), TurretScreen::new);
         event.register(TurretMod.BARRACKS_MENU.get(), BarracksScreen::new);
         event.register(TurretMod.ARTILLERY_MENU.get(), ArtilleryScreen::new);
+        event.register(TurretMod.WAR_FACTORY_MENU.get(), StriderFactoryScreen::new);
     }
 }
