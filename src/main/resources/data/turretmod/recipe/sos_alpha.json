@@ -1,0 +1,27 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "misc",
+ "pattern": [
+  "SNS",
+  "NHN",
+  "SBS"
+ ],
+ "key": {
+  "S": {
+   "item": "minecraft:nether_star"
+  },
+  "N": {
+   "item": "minecraft:netherite_block"
+  },
+  "H": {
+   "item": "minecraft:heavy_core"
+  },
+  "B": {
+   "item": "minecraft:beacon"
+  }
+ },
+ "result": {
+  "id": "turretmod:sos_alpha",
+  "count": 1
+ }
+}

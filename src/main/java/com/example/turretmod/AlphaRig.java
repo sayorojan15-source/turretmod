@@ -1,0 +1,400 @@
+package com.example.turretmod;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Alpha Predator's skeleton and animations, keyframed from the reference video. The hands and the launcher
+ * are placed directly and the arms reach for them, so the launcher is always really held, or really planted.
+ * Model pixels, +z forward, its right is -x. No Minecraft types.
+ */
+public final class AlphaRig {
+    public static final float HIP_X = 13F, HIP_Y = 40F, ANKLE = 12F, THIGH = 16F, SHIN = 16F, STANCE_X = 19F;
+    public static final float WAIST_Y = 48F, SHOULDER_X = 33F, SHOULDER_Y = 74F, UPPER = 20F, FORE = 24F;
+    public static final float NECK_Y = 82F, NECK_Z = 8F;
+
+    public static final float LAUNCHER_SIZE = 1.14F;
+
+    // channels
+    static final int HIP = 0, LEAN = 1, TWIST = 2, ROLL = 3, HEADX = 4, HEADY = 5, LHX = 6, LHY = 7, LHZ = 8,
+            GX = 9, GY = 10, GZ = 11, GPITCH = 12, GYAW = 13, GROLL = 14, RFX = 15, RFY = 16, RFZ = 17,
+            LFX = 18, LFY = 19, LFZ = 20, FREE = 21, RHX = 22, RHY = 23, RHZ = 24, PLANT = 25, CORE = 26,
+            CHANNELS = 27;
+
+    /** Standing: everything an animation changes is measured from this. */
+    private static final float[] REST = new float[CHANNELS];
+
+    static {
+        REST[HIP] = HIP_Y - 1;
+        REST[LEAN] = 5;
+        REST[LHX] = 44; REST[LHY] = 40; REST[LHZ] = 8;
+        REST[GX] = -37; REST[GY] = 112; REST[GZ] = 4; REST[GPITCH] = 7;
+        REST[RFX] = -STANCE_X; REST[RFY] = ANKLE; REST[RFZ] = -1;
+        REST[LFX] = STANCE_X; REST[LFY] = ANKLE; REST[LFZ] = 1;
+        REST[RHX] = -44; REST[RHY] = 40; REST[RHZ] = 8;
+    }
+
+    public static final class Pose {
+        public final float[] c = REST.clone();
+        /** Spin of the left hand, for the flamethrower, in degrees. */
+        public float spin;
+    }
+
+    public record Placed(String part, float[] m) {}
+
+    private AlphaRig() {}
+
+    // ---------------- the skeleton ----------------
+
+    private static float[] chain(float[]... all) {
+        float[] m = all[0];
+        for (int i = 1; i < all.length; i++) m = WarRig.mul(m, all[i]);
+        return m;
+    }
+
+    private static float[] scale(float s) {
+        return new float[]{s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0};
+    }
+
+    public static float[] torso(Pose p) {
+        float[] c = p.c;
+        return chain(WarRig.move(0, c[HIP] - HIP_Y + WAIST_Y, 0), WarRig.turnY(-c[TWIST]), WarRig.turnZ(c[ROLL]),
+                WarRig.turnX(c[LEAN]), WarRig.move(0, -WAIST_Y, 0));
+    }
+
+    public static float[] head(Pose p) {
+        return chain(torso(p), WarRig.move(0, NECK_Y, NECK_Z), WarRig.turnY(-p.c[HEADY]), WarRig.turnX(p.c[HEADX]),
+                WarRig.move(0, -NECK_Y, -NECK_Z));
+    }
+
+    /** The launcher follows the body while carried, and stays where it was put while planted. */
+    public static float[] launcher(Pose p) {
+        float[] c = p.c;
+        float carried = 1F - Math.max(0F, Math.min(1F, c[PLANT]));
+        return chain(WarRig.move(0, (c[HIP] - REST[HIP]) * carried, 0), WarRig.turnY(-c[TWIST] * carried),
+                WarRig.move(c[GX], c[GY], c[GZ]), WarRig.turnY(-c[GYAW]), WarRig.turnX(-c[GPITCH]), WarRig.turnZ(c[GROLL]), scale(LAUNCHER_SIZE));
+    }
+
+    private static float[] sub(float[] a, float[] b) { return new float[]{a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
+
+    private static float dot(float[] a, float[] b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+
+    private static float[] unit(float[] a) {
+        float l = (float) Math.sqrt(dot(a, a));
+        return l < 1e-5F ? new float[]{0, -1, 0} : new float[]{a[0] / l, a[1] / l, a[2] / l};
+    }
+
+    private static float[] cross(float[] a, float[] b) {
+        return new float[]{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+    }
+
+    /** Origin at a with -y towards b; side is the direction the part's +x should lean to. */
+    private static float[] bone(float[] a, float[] b, float[] side, float[] spare) {
+        float[] y = unit(sub(a, b));
+        float[] ref = Math.abs(dot(side, y)) > 0.93F ? spare : side;
+        float k = dot(ref, y);
+        float[] x = unit(new float[]{ref[0] - y[0] * k, ref[1] - y[1] * k, ref[2] - y[2] * k});
+        float[] z = cross(x, y);
+        return new float[]{x[0], y[0], z[0], a[0], x[1], y[1], z[1], a[1], x[2], y[2], z[2], a[2]};
+    }
+
+    /** Where an arm's elbow and wrist end up reaching from shoulder s for target t. */
+    private static float[][] reach(float[] s, float[] t, float[] pole) {
+        float[] way = sub(t, s);
+        float length = (float) Math.sqrt(dot(way, way));
+        float[] n = unit(way);
+        float d = Math.max(Math.abs(UPPER - FORE) + 1F, Math.min(UPPER + FORE - 0.05F, length));
+        float along = (UPPER * UPPER + d * d - FORE * FORE) / (2 * d);
+        float off = (float) Math.sqrt(Math.max(0, UPPER * UPPER - along * along));
+        float k = dot(pole, n);
+        float[] out = unit(new float[]{pole[0] - n[0] * k, pole[1] - n[1] * k, pole[2] - n[2] * k});
+        float[] e = {s[0] + n[0] * along + out[0] * off, s[1] + n[1] * along + out[1] * off, s[2] + n[2] * along + out[2] * off};
+        float[] w = {s[0] + n[0] * d, s[1] + n[1] * d, s[2] + n[2] * d};
+        return new float[][]{s, e, w};
+    }
+
+    /** Shoulder, elbow and wrist of one arm (0 right, 1 left), in model pixels before scaling. */
+    public static float[][] arm(Pose p, int side) {
+        float[] c = p.c, t = torso(p);
+        float sign = side == 0 ? -1 : 1;
+        float[] s = WarRig.apply(t, sign * SHOULDER_X, SHOULDER_Y, 0);
+        float[] target;
+        if (side == 1) {
+            target = WarRig.apply(t, c[LHX], c[LHY], c[LHZ]);
+        } else {
+            float[] grip = WarRig.apply(launcher(p), 0, -22F, -6F), free = WarRig.apply(t, c[RHX], c[RHY], c[RHZ]);
+            float f = Math.max(0F, Math.min(1F, c[FREE]));
+            target = new float[]{grip[0] + (free[0] - grip[0]) * f, grip[1] + (free[1] - grip[1]) * f, grip[2] + (free[2] - grip[2]) * f};
+        }
+        float[] pole = {t[0] * sign * 1F - t[2] * 0.6F, t[4] * sign - 0.5F - t[6] * 0.6F, t[8] * sign - t[10] * 0.6F};
+        return reach(s, target, pole);
+    }
+
+    private static float[][] armBones(Pose p, int side) {
+        float[][] j = arm(p, side);
+        float[] t = torso(p), x = {t[0], t[4], t[8]}, y = {t[1], t[5], t[9]};
+        float[] upper = bone(j[0], j[1], x, y), fore = bone(j[1], j[2], x, y);
+        float[] hand = chain(fore, WarRig.move(0, -FORE, 0), WarRig.turnY(side == 1 ? p.spin : 0));
+        return new float[][]{upper, fore, hand};
+    }
+
+    /** Knee for a hip and ankle given as (forward, up); it bends forwards. */
+    private static double[] knee(double hipZ, double hipY, double footZ, double footY) {
+        double dz = footZ - hipZ, dy = footY - hipY, length = Math.hypot(dz, dy);
+        double d = Math.max(1, Math.min(THIGH + SHIN - 0.01, length));
+        double nz = length < 1e-6 ? 0 : dz / length, ny = length < 1e-6 ? -1 : dy / length;
+        double along = (THIGH * THIGH + d * d - SHIN * SHIN) / (2 * d);
+        double off = Math.sqrt(Math.max(0, THIGH * THIGH - along * along));
+        return new double[]{hipZ + nz * along - ny * off, hipY + ny * along + nz * off};
+    }
+
+    /** Every part with where it goes, already scaled up. coreGone leaves the crushed core out. */
+    public static List<Placed> build(Pose p, boolean coreGone) {
+        float[] c = p.c;
+        List<Placed> out = new ArrayList<>();
+        float[] hips = WarRig.mul(WarRig.move(0, c[HIP] - HIP_Y, 0), WarRig.turnY(-c[TWIST] * 0.3F));
+        out.add(new Placed("pelvis", hips));
+        float[] x = {1, 0, 0}, z = {0, 0, 1};
+        for (int i = 0; i < 2; i++) {
+            float[] joint = WarRig.apply(hips, i == 0 ? -HIP_X : HIP_X, HIP_Y, 0);
+            float ax = c[i == 0 ? RFX : LFX], ay = c[i == 0 ? RFY : LFY], az = c[i == 0 ? RFZ : LFZ];
+            double[] k = knee(joint[2], joint[1], az, ay);
+            float[] knee = {(joint[0] + ax) / 2F, (float) k[1], (float) k[0]}, ankle = {ax, ay, az};
+            out.add(new Placed(i == 0 ? "thigh_r" : "thigh_l", bone(joint, knee, x, z)));
+            out.add(new Placed("shin", bone(knee, ankle, x, z)));
+            out.add(new Placed("foot", WarRig.move(ax, ay, az)));
+        }
+        out.add(new Placed("torso", torso(p)));
+        out.add(new Placed("head", head(p)));
+        for (int side = 0; side < 2; side++) {
+            float[][] bones = armBones(p, side);
+            String s = side == 0 ? "_r" : "_l";
+            out.add(new Placed("upperarm" + s, bones[0]));
+            out.add(new Placed("forearm" + s, bones[1]));
+            out.add(new Placed("hand" + s, bones[2]));
+        }
+        out.add(new Placed("launcher", launcher(p)));
+        if (!coreGone) {
+            float[] chest = WarRig.apply(torso(p), 0, 57F, 16F);
+            float[] held = WarRig.apply(armBones(p, 1)[2], 0, -14F, 9F);
+            float k = Math.max(0F, Math.min(1F, c[CORE]));
+            out.add(new Placed("core", WarRig.move(chest[0] + (held[0] - chest[0]) * k, chest[1] + (held[1] - chest[1]) * k,
+                    chest[2] + (held[2] - chest[2]) * k)));
+        }
+        float[] big = scale(AlphaSpec.SCALE);
+        out.replaceAll(placed -> new Placed(placed.part(), WarRig.mul(big, placed.m())));
+        return out;
+    }
+
+    /** A point of the left hand, scaled: the flamethrower's mouth, or where the warhead is held. */
+    public static float[] leftHand(Pose p, float down) {
+        float[] at = WarRig.apply(armBones(p, 1)[2], 0, -down, 2F);
+        return WarRig.apply(scale(AlphaSpec.SCALE), at[0], at[1], at[2]);
+    }
+
+    /** The mouth of one of the eight tubes, scaled. */
+    public static float[] tube(Pose p, int index) {
+        float[] at = WarRig.apply(launcher(p), (index % 2 == 0 ? -5.8F : 5.8F), 13.5F - (index / 2) * 9F, 42F);
+        return WarRig.apply(scale(AlphaSpec.SCALE), at[0], at[1], at[2]);
+    }
+
+    public static float[] eye(Pose p, int side) {
+        float[] at = WarRig.apply(head(p), side == 0 ? -3.2F : 3.2F, 88.2F, 17.4F);
+        return WarRig.apply(scale(AlphaSpec.SCALE), at[0], at[1], at[2]);
+    }
+
+    /** Where the muzzle meets the ground when slammed. */
+    public static float[] muzzle(Pose p) {
+        float[] at = WarRig.apply(launcher(p), 0, 0, 42F);
+        return WarRig.apply(scale(AlphaSpec.SCALE), at[0], at[1], at[2]);
+    }
+
+    /** Dying: after it has swayed, every piece comes away and drops. k runs from 0 to 1. */
+    public static List<Placed> scatter(List<Placed> parts, float k) {
+        if (k <= 0) return parts;
+        List<Placed> out = new ArrayList<>();
+        int n = 0;
+        for (Placed part : parts) {
+            n++;
+            float[] b = AlphaMesh.bounds(part.part());
+            float mx = (b[0] + b[3]) / 2, my = (b[1] + b[4]) / 2, mz = (b[2] + b[5]) / 2;
+            float[] at = WarRig.apply(part.m(), mx, my, mz);
+            float thin = Math.min(b[3] - b[0], Math.min(b[4] - b[1], b[5] - b[2])) * 0.5F * AlphaSpec.SCALE;
+            float a = (float) Math.sin(n * 12.9898), c = (float) Math.sin(n * 78.233);
+            float fall = k * k;
+            float nx = at[0] * (1F + 0.45F * k) + a * 8F * k;
+            float ny = at[1] + (Math.max(4F, thin) - at[1]) * fall;
+            float nz = at[2] + (c * 16F + at[1] * 0.22F) * k;
+            float[] turn = WarRig.mul(WarRig.turnX((70F + a * 40F) * k * (c > -0.4F ? 1 : -1)), WarRig.turnZ(c * 65F * k));
+            out.add(new Placed(part.part(), chain(WarRig.move(nx, ny, nz), turn, WarRig.move(-at[0], -at[1], -at[2]), part.m())));
+        }
+        return out;
+    }
+
+    // ---------------- animations ----------------
+
+    /** A key: its time, then pairs of channel and change from standing. */
+    private static float[] key(float t, float... pairs) {
+        float[] k = new float[CHANNELS + 1];
+        k[0] = t;
+        for (int i = 0; i < pairs.length; i += 2) k[(int) pairs[i] + 1] = pairs[i + 1];
+        return k;
+    }
+
+    private static final float[][][] KEYS = new float[AlphaSpec.COUNT][][];
+
+    static {
+        // braces side on to the weight, levels the launcher and takes the kick of eight rockets
+        KEYS[AlphaSpec.ROCKETS] = new float[][]{key(0),
+                key(12, HIP, -4, LEAN, 6, TWIST, 14, GY, -4, GZ, -10, GPITCH, -2, RFZ, -7, LFZ, 7),
+                key(25, HIP, -6, LEAN, 10, TWIST, -6, GY, -12, GZ, 16, GPITCH, -7, LHX, 4, LHY, 10, LHZ, 10, RFZ, -9, LFZ, 9, RFX, -3, LFX, 3),
+                key(42, HIP, -7, LEAN, 2, TWIST, -6, GY, -10, GZ, 8, GPITCH, 2, LHX, 4, LHY, 10, LHZ, 10, RFZ, -9, LFZ, 9, RFX, -3, LFX, 3),
+                key(60, HIP, -5, LEAN, 8, TWIST, -4, GY, -12, GZ, 12, GPITCH, -5, LHY, 8, LHZ, 8, RFZ, -8, LFZ, 8),
+                key(93)};
+        // head drops, shoulders spread, eyes burn
+        KEYS[AlphaSpec.BEAM] = new float[][]{key(0),
+                key(8, HIP, -5, LEAN, 13, HEADX, 8, LHX, 10, LHY, 8, LHZ, 4, GY, -4, RFZ, -6, LFZ, 6, RFX, -3, LFX, 3),
+                key(29, HIP, -6, LEAN, 15, HEADX, 9, LHX, 11, LHY, 8, GY, -5, RFZ, -6, LFZ, 6, RFX, -3, LFX, 3),
+                key(44)};
+        // crouched and wound to one side, then the head travels right across the field
+        KEYS[AlphaSpec.SWEEP] = new float[][]{key(0),
+                key(8, HIP, -9, LEAN, 14, TWIST, -34, HEADY, -24, HEADX, 8, LHX, 8, LHY, 12, LHZ, 14, GY, -8, GZ, -6, RFZ, -9, LFZ, 9, RFX, -4, LFX, 4),
+                key(20, HIP, -10, LEAN, 16, TWIST, 0, HEADX, 9, LHX, 10, LHY, 14, LHZ, 14, GY, -8, GZ, -6, RFZ, -9, LFZ, 9, RFX, -4, LFX, 4),
+                key(32, HIP, -9, LEAN, 14, TWIST, 34, HEADY, 24, HEADX, 8, LHX, 8, LHY, 12, LHZ, 14, GY, -8, GZ, -6, RFZ, -9, LFZ, 9, RFX, -4, LFX, 4),
+                key(59)};
+        // "slam shot": swing it back, drive it muzzle first into the ground, the blast, haul it back up
+        KEYS[AlphaSpec.SLAM] = new float[][]{key(0),
+                key(16, HIP, -3, LEAN, -10, TWIST, 38, GX, -4, GY, 12, GZ, -28, GPITCH, 40, LHY, 22, LHZ, 24, RFZ, -8, LFZ, 8),
+                key(23, HIP, 0, LEAN, -8, TWIST, 30, GY, 20, GZ, -10, GPITCH, 20, LHY, 24, LHZ, 24, RFZ, -8, LFZ, 8),
+                key(30, HIP, -13, LEAN, 26, TWIST, -12, GX, 16, GY, -62, GZ, 38, GPITCH, -97, PLANT, 1, LHX, 6, LHY, 14, LHZ, -14, RFZ, -10, LFZ, 10, RFX, -5, LFX, 5),
+                key(48, HIP, -15, LEAN, 30, TWIST, -12, GX, 16, GY, -63, GZ, 38, GPITCH, -97, PLANT, 1, LHX, 8, LHY, 12, LHZ, -16, RFZ, -10, LFZ, 10, RFX, -5, LFX, 5),
+                key(60, HIP, -4, LEAN, -12, TWIST, 8, GX, 4, GY, 14, GZ, -12, GPITCH, 38, LHX, 16, LHY, 26, RFZ, -7, LFZ, 7),
+                key(76, HIP, -5, LEAN, 6, GY, -2, GPITCH, -6, LHY, 8, RFZ, -6, LFZ, 6),
+                key(92, HIP, -2, LEAN, 1, GPITCH, 4),
+                key(116)};
+        // left arm out, two blows on the chest, crouch, then everything thrown open
+        KEYS[AlphaSpec.CHEST] = new float[][]{key(0),
+                key(13, LEAN, -6, TWIST, 16, LHX, 16, LHY, 44, LHZ, 20, GY, 2),
+                key(20, LEAN, 6, TWIST, -8, LHX, -34, LHY, 28, LHZ, 18, HEADX, 6),
+                key(27, LEAN, -4, TWIST, 10, LHX, 4, LHY, 38, LHZ, 30),
+                key(34, LEAN, 8, TWIST, -10, LHX, -34, LHY, 27, LHZ, 17, HEADX, 8),
+                key(43, HIP, -12, LEAN, 20, HEADX, 12, LHX, -28, LHY, 14, LHZ, 24, GY, -10, RFZ, -5, LFZ, 5, RFX, -6, LFX, 6),
+                key(48, HIP, -6, LEAN, -16, HEADX, -14, LHX, 20, LHY, 34, LHZ, 4, GY, 8, GX, -8, GPITCH, 20, RFZ, -5, LFZ, 5, RFX, -6, LFX, 6),
+                key(70, HIP, -7, LEAN, -10, HEADX, -8, LHX, 20, LHY, 30, LHZ, 6, GY, 6, GX, -7, GPITCH, 14, RFZ, -5, LFZ, 5, RFX, -6, LFX, 6),
+                key(95)};
+        // turns in, thrusts the spinning hand out and hoses it across
+        KEYS[AlphaSpec.FLAME] = new float[][]{key(0),
+                key(12, HIP, -5, LEAN, 4, TWIST, -16, LHX, -4, LHY, 12, LHZ, -10, GZ, -8),
+                key(22, HIP, -8, LEAN, 12, TWIST, -38, LHX, -18, LHY, 22, LHZ, 38, GY, -4, GZ, -8, RFZ, -9, LFZ, 9, RFX, -3, LFX, 3),
+                key(35, HIP, -9, LEAN, 13, TWIST, 0, LHX, -18, LHY, 22, LHZ, 38, GY, -4, GZ, -8, RFZ, -9, LFZ, 9, RFX, -3, LFX, 3),
+                key(48, HIP, -8, LEAN, 12, TWIST, 38, LHX, -18, LHY, 22, LHZ, 38, GY, -4, GZ, -8, RFZ, -9, LFZ, 9, RFX, -3, LFX, 3),
+                key(64)};
+        // deep crouch, off the ground with legs trailing, down hard into another crouch
+        KEYS[AlphaSpec.THRUST] = new float[][]{key(0),
+                key(17, HIP, -16, LEAN, 22, HEADX, -10, LHX, 6, LHY, 6, LHZ, -16, GY, -10, GZ, -6, RFZ, -4, LFZ, 4, RFX, -5, LFX, 5),
+                key(25, HIP, 1, LEAN, 12, LHX, 8, LHY, -4, LHZ, -22, GY, 2, RFY, 5, LFY, 2, RFZ, -9, LFZ, -3),
+                key(45, HIP, 0, LEAN, 20, LHX, 14, LHY, 12, LHZ, -18, GY, 0, GPITCH, 6, RFY, 8, LFY, 4, RFZ, -13, LFZ, -6),
+                key(60, HIP, -2, LEAN, 2, LHX, 18, LHY, 28, GY, 2, RFY, 3, LFY, 5, RFZ, 2, LFZ, 8),
+                key(66, HIP, -17, LEAN, 26, LHX, 6, LHY, 2, LHZ, 20, GY, -16, GZ, 4, RFZ, -7, LFZ, 11, RFX, -6, LFX, 6),
+                key(72, HIP, -14, LEAN, 20, LHY, 6, LHZ, 14, GY, -12, RFZ, -7, LFZ, 11, RFX, -6, LFX, 6),
+                key(80)};
+        // staggers, sets the launcher down, tears out the core, crushes it, and rises
+        KEYS[AlphaSpec.CRUSH] = new float[][]{key(0),
+                key(5, HIP, -3, LEAN, -16, TWIST, 14, ROLL, -6, HEADX, -18, LHX, 14, LHY, 24, GY, 6, LFZ, -8),
+                key(14, HIP, -10, LEAN, 20, TWIST, -10, ROLL, 6, HEADX, 14, LHX, -24, LHY, 18, LHZ, 14, GY, -16, RFZ, 4),
+                key(30, HIP, -9, LEAN, 14, HEADX, 8, LHX, -20, LHY, 20, LHZ, 16, GX, -14, GY, -30, GPITCH, -40),
+                // planted upright beside it, muzzle to the ground
+                key(45, HIP, -14, LEAN, 24, HEADX, 16, LHX, -34, LHY, 22, LHZ, 18, GX, -20, GY, -64, GZ, 16, GPITCH, -90, PLANT, 1, FREE, 0),
+                key(56, HIP, -15, LEAN, 30, HEADX, 20, LHX, -36, LHY, 22, LHZ, 17, GX, -20, GY, -64, GZ, 16, GPITCH, -90, PLANT, 1, FREE, 1, RHX, 34, RHY, 22, RHZ, 16),
+                key(80, HIP, -16, LEAN, 32, ROLL, 4, HEADX, 22, LHX, -35, LHY, 23, LHZ, 17, GX, -20, GY, -64, GZ, 16, GPITCH, -90, PLANT, 1, FREE, 1, RHX, 35, RHY, 23, RHZ, 16),
+                key(92, HIP, -12, LEAN, 16, TWIST, 12, HEADX, 8, LHX, -34, LHY, 24, LHZ, 18, GX, -20, GY, -64, GZ, 16, GPITCH, -90, PLANT, 1),
+                key(108, HIP, -5, LEAN, -2, HEADX, -4, LHX, -36, LHY, 24, LHZ, 20, GY, -8, CORE, 0.1F),
+                // pulls the core out and holds it high
+                key(125, HIP, -6, LEAN, -10, TWIST, 12, HEADX, -10, LHX, -26, LHY, 30, LHZ, 40, GY, -4, CORE, 1),
+                key(140, HIP, -7, LEAN, -8, TWIST, -12, HEADX, -6, LHX, -18, LHY, 56, LHZ, 32, GY, -4, CORE, 1, RFZ, -5, LFZ, 5),
+                key(155, HIP, -12, LEAN, 14, HEADX, 14, LHX, -30, LHY, 32, LHZ, 34, GY, -10, CORE, 1, RFZ, -5, LFZ, 5, RFX, -4, LFX, 4),
+                key(163, HIP, -4, LEAN, -22, ROLL, 8, HEADX, -24, LHX, 22, LHY, 40, LHZ, 0, GY, 10, GX, -10, GPITCH, 26, CORE, 1, LFZ, -8, RFZ, 3),
+                key(185, HIP, -12, LEAN, 16, HEADX, 14, LHX, -4, LHY, 10, LHZ, 12, GY, -12, CORE, 1),
+                // powered up: straightens, roars, steps into it
+                key(210, HIP, -2, LEAN, -16, HEADX, -22, LHX, 20, LHY, 36, LHZ, 4, GY, 10, GX, -10, GPITCH, 24, LFZ, 10, RFZ, -7),
+                key(235, HIP, -5, LEAN, -10, HEADX, -14, LHX, 18, LHY, 30, LHZ, 8, GY, 6, GX, -8, GPITCH, 16, LFZ, 10, RFZ, -7),
+                key(257)};
+        // winds the warhead back and lobs it overarm
+        KEYS[AlphaSpec.NUKE] = new float[][]{key(0),
+                key(10, HIP, -5, LEAN, 4, TWIST, -22, LHX, 8, LHY, 6, LHZ, -26, GX, -4, GY, -14, GZ, -4, GPITCH, -14, LFZ, -6, RFZ, 6),
+                key(23, HIP, -8, LEAN, -16, TWIST, -40, HEADY, 30, LHX, -2, LHY, 46, LHZ, -38, GY, -18, GPITCH, -18, LFZ, -10, RFZ, 9),
+                key(30, HIP, -3, LEAN, 8, TWIST, 6, LHX, -12, LHY, 66, LHZ, 24, GY, -18, GPITCH, -10, LFZ, 8, RFZ, -6),
+                key(38, HIP, -10, LEAN, 24, TWIST, 30, HEADY, -20, LHX, -40, LHY, 14, LHZ, 34, GY, -16, GPITCH, -14, LFZ, 12, RFZ, -8),
+                key(70, HIP, -7, LEAN, 14, TWIST, 12, LHX, -16, LHY, 8, LHZ, 18, GY, -10, GPITCH, -8, LFZ, 10, RFZ, -6),
+                key(118)};
+    }
+
+    /** Stagger, flail, lurch, and fall apart. Ticks since death. */
+    private static final float[][] DYING = {key(0),
+            key(8, HIP, -3, LEAN, -20, TWIST, 18, ROLL, -10, HEADX, -20, LHX, 20, LHY, 50, LHZ, -6, GY, 4, GZ, -10, LFZ, -10),
+            key(20, HIP, -9, LEAN, 16, TWIST, -22, ROLL, 10, HEADX, 16, LHX, 16, LHY, 14, LHZ, 26, GY, -18, GZ, 10, RFZ, 8),
+            key(34, HIP, -5, LEAN, -14, TWIST, 14, ROLL, -13, HEADX, -18, LHX, 10, LHY, 56, LHZ, 10, GY, -10, GPITCH, 24, LFZ, -6, RFZ, -8),
+            key(47, HIP, -15, LEAN, 28, TWIST, -6, ROLL, 6, HEADX, 22, LHX, -6, LHY, 2, LHZ, 22, GX, -6, GY, -34, GZ, 10, GPITCH, -36),
+            key(64, HIP, -21, LEAN, 46, ROLL, 12, HEADX, 30, LHY, -4, LHZ, 28, GX, -14, GY, -58, GZ, 16, GPITCH, -74, PLANT, 1),
+            key(150, HIP, -21, LEAN, 46, ROLL, 12, HEADX, 30, LHY, -4, LHZ, 28, GX, -14, GY, -58, GZ, 16, GPITCH, -74, PLANT, 1)};
+
+    public static final float COLLAPSE = 53F;
+
+    /** Speed through a key: carried on when the motion continues, zero at a turn or a hold. */
+    private static float slope(float[][] keys, int i, int c) {
+        if (i <= 0 || i >= keys.length - 1) return 0F;
+        float before = (keys[i][c] - keys[i - 1][c]) / (keys[i][0] - keys[i - 1][0]);
+        float after = (keys[i + 1][c] - keys[i][c]) / (keys[i + 1][0] - keys[i][0]);
+        if (before * after <= 0) return 0F;
+        return 2 * before * after / (before + after);
+    }
+
+    private static void play(Pose p, float[][] keys, float t) {
+        int i = 0;
+        while (i < keys.length - 2 && t > keys[i + 1][0]) i++;
+        float span = keys[i + 1][0] - keys[i][0];
+        float u = Math.max(0F, Math.min(1F, (t - keys[i][0]) / span)), u2 = u * u, u3 = u2 * u;
+        for (int c = 1; c <= CHANNELS; c++) {
+            p.c[c - 1] += (2 * u3 - 3 * u2 + 1) * keys[i][c] + (u3 - 2 * u2 + u) * span * slope(keys, i, c)
+                    + (-2 * u3 + 3 * u2) * keys[i + 1][c] + (u3 - u2) * span * slope(keys, i + 1, c);
+        }
+    }
+
+    /** Poses an ability, so many ticks after it began. */
+    public static void act(Pose p, int action, float t) {
+        if (action == AlphaSpec.NONE || t < 0 || t > AlphaSpec.duration(action)) return;
+        play(p, KEYS[action], t);
+        if (action == AlphaSpec.ROCKETS) {
+            for (int i = 0; i < AlphaSpec.ROCKET_COUNT; i++) {
+                float since = t - (AlphaSpec.ROCKET_FIRST + i * AlphaSpec.ROCKET_GAP);
+                if (since < 0 || since >= 4) continue;
+                float kick = (float) Math.sin(Math.PI * since / 4F);
+                p.c[LEAN] -= 3.5F * kick;
+                p.c[GZ] -= 6F * kick;
+                p.c[GPITCH] += 4F * kick;
+            }
+        } else if (action == AlphaSpec.FLAME) {
+            float fast = WarRig.ramp(t, 8, 22) * (1F - WarRig.ramp(t, 48, 62));
+            p.spin = WarRig.ramp(t, 8, 62) * 360F * 7F;
+            p.c[LHY] += (float) Math.sin(t * 2.4F) * 0.8F * fast;
+        } else if (action == AlphaSpec.CRUSH) {
+            float shake = WarRig.ramp(t, 140, 156) * (1F - WarRig.ramp(t, 158, 161)) + 0.6F * (1F - WarRig.ramp(t, 6, 26));
+            p.c[ROLL] += (float) Math.sin(t * 2.9F) * 2.2F * shake;
+            p.c[LHX] += (float) Math.sin(t * 3.7F) * 1.3F * shake;
+        }
+    }
+
+    public static void die(Pose p, float since) {
+        play(p, DYING, Math.min(since, 150F));
+    }
+
+    /** The straightening up after it has torn through the warp. t is ticks since it appeared. */
+    public static void arrive(Pose p, float t) {
+        float[][] keys = {key(0, HIP, -16, LEAN, 30, HEADX, 20, GY, -20, LHY, 4, LHZ, 20, RFX, -6, LFX, 6),
+                key(12, HIP, -15, LEAN, 26, HEADX, 14, GY, -18, LHY, 4, LHZ, 18, RFX, -6, LFX, 6),
+                key(26, HIP, 0, LEAN, -16, HEADX, -24, GY, 10, GX, -10, GPITCH, 24, LHX, 20, LHY, 36, RFX, -3, LFX, 3),
+                key(36, HIP, -3, LEAN, -10, HEADX, -14, GY, 6, GX, -8, GPITCH, 16, LHX, 18, LHY, 30, RFX, -3, LFX, 3),
+                key(AlphaSpec.WARP - AlphaSpec.APPEAR)};
+        if (t >= 0 && t < AlphaSpec.WARP - AlphaSpec.APPEAR) play(p, keys, t);
+    }
+}

@@ -711,5 +711,122 @@
     "attenuation_distance": 24
    }
   ]
+ },
+ "alpha_warp": {
+  "subtitle": "subtitles.turretmod.alpha_warp",
+  "sounds": [
+   {
+    "name": "turretmod:alpha_warp",
+    "attenuation_distance": 96
+   }
+  ]
+ },
+ "alpha_rocket": {
+  "subtitle": "subtitles.turretmod.alpha_rocket",
+  "sounds": [
+   {
+    "name": "turretmod:alpha_rocket",
+    "attenuation_distance": 80
+   }
+  ]
+ },
+ "alpha_beam": {
+  "subtitle": "subtitles.turretmod.alpha_beam",
+  "sounds": [
+   {
+    "name": "turretmod:alpha_beam",
+    "attenuation_distance": 80
+   }
+  ]
+ },
+ "alpha_sweep": {
+  "subtitle": "subtitles.turretmod.alpha_sweep",
+  "sounds": [
+   {
+    "name": "turretmod:alpha_sweep",
+    "attenuation_distance": 80
+   }
+  ]
+ },
+ "alpha_slam": {
+  "subtitle": "subtitles.turretmod.alpha_slam",
+  "sounds": [
+   {
+    "name": "turretmod:alpha_slam",
+    "attenuation_distance": 96
+   }
+  ]
+ },
+ "alpha_chest": {
+  "subtitle": "subtitles.turretmod.alpha_chest",
+  "sounds": [
+   {
+    "name": "turretmod:alpha_chest",
+    "attenuation_distance": 80
+   }
+  ]
+ },
+ "alpha_flame": {
+  "subtitle": "subtitles.turretmod.alpha_flame",
+  "sounds": [
+   {
+    "name": "turretmod:alpha_flame",
+    "attenuation_distance": 64
+   }
+  ]
+ },
+ "alpha_thrusters": {
+  "subtitle": "subtitles.turretmod.alpha_thrusters",
+  "sounds": [
+   {
+    "name": "turretmod:alpha_thrusters",
+    "attenuation_distance": 80
+   }
+  ]
+ },
+ "alpha_core": {
+  "subtitle": "subtitles.turretmod.alpha_core",
+  "sounds": [
+   {
+    "name": "turretmod:alpha_core",
+    "attenuation_distance": 96
+   }
+  ]
+ },
+ "alpha_nuke_throw": {
+  "subtitle": "subtitles.turretmod.alpha_nuke_throw",
+  "sounds": [
+   {
+    "name": "turretmod:alpha_nuke_throw",
+    "attenuation_distance": 80
+   }
+  ]
+ },
+ "alpha_nuke_boom": {
+  "subtitle": "subtitles.turretmod.alpha_nuke_boom",
+  "sounds": [
+   {
+    "name": "turretmod:alpha_nuke_boom",
+    "attenuation_distance": 128
+   }
+  ]
+ },
+ "alpha_death": {
+  "subtitle": "subtitles.turretmod.alpha_death",
+  "sounds": [
+   {
+    "name": "turretmod:alpha_death",
+    "attenuation_distance": 96
+   }
+  ]
+ },
+ "alpha_step": {
+  "subtitle": "subtitles.turretmod.alpha_step",
+  "sounds": [
+   {
+    "name": "turretmod:alpha_step",
+    "attenuation_distance": 48
+   }
+  ]
  }
 }

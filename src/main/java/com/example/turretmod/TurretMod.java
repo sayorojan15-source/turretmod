@@ -195,6 +195,31 @@ public class TurretMod {
     public static final DeferredHolder<SoundEvent, SoundEvent> WAR_VO_BURN = sound("war_vo_burn");
     public static final DeferredHolder<SoundEvent, SoundEvent> WAR_VO_HIT = sound("war_vo_hit");
 
+    // Alpha Predator
+    public static final DeferredItem<SosAlphaItem> SOS_ALPHA = ITEMS.registerItem("sos_alpha", SosAlphaItem::new,
+            new net.minecraft.world.item.Item.Properties().stacksTo(1).fireResistant()
+                    .rarity(net.minecraft.world.item.Rarity.EPIC));
+    public static final DeferredHolder<EntityType<?>, EntityType<AlphaPredator>> ALPHA_PREDATOR =
+            ENTITIES.register("alpha_predator", () -> EntityType.Builder.<AlphaPredator>of(AlphaPredator::new, MobCategory.MISC)
+                    .sized(AlphaSpec.WIDTH, AlphaSpec.HEIGHT).eyeHeight(6.0F).clientTrackingRange(12).updateInterval(2)
+                    .fireImmune().build("alpha_predator"));
+    public static final DeferredHolder<EntityType<?>, EntityType<AlphaMissile>> ALPHA_MISSILE =
+            ENTITIES.register("alpha_missile", () -> EntityType.Builder.<AlphaMissile>of(AlphaMissile::new, MobCategory.MISC)
+                    .sized(0.4F, 0.4F).clientTrackingRange(12).updateInterval(20).noSave().build("alpha_missile"));
+    public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_WARP = sound("alpha_warp");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_STEP = sound("alpha_step");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_ROCKET = sound("alpha_rocket");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_BEAM = sound("alpha_beam");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_SWEEP = sound("alpha_sweep");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_SLAM = sound("alpha_slam");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_CHEST = sound("alpha_chest");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_FLAME = sound("alpha_flame");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_THRUSTERS = sound("alpha_thrusters");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_CORE = sound("alpha_core");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_NUKE_THROW = sound("alpha_nuke_throw");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_NUKE_BOOM = sound("alpha_nuke_boom");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_DEATH = sound("alpha_death");
+
     // Boulder silo
     public static final DeferredBlock<SiloBlock> SILO = BLOCKS.registerBlock("boulder_silo", SiloBlock::new,
             BlockBehaviour.Properties.of().strength(4F, 1200F).requiresCorrectToolForDrops()
@@ -324,6 +349,7 @@ public class TurretMod {
             event.accept(BEHEMOTH_FACTORY_ITEM.get());
             event.accept(ERAD_BEACON.get());
             event.accept(WAR_BEACON_ITEM.get());
+            event.accept(SOS_ALPHA.get());
             event.accept(BARRACKS_ITEM.get());
             event.accept(PATROL_MARKER.get());
             event.accept(RANGE_UPGRADE.get());
@@ -340,6 +366,7 @@ public class TurretMod {
         event.put(WAR_STRIDER.get(), WarStrider.createAttributes().build());
         event.put(BEHEMOTH.get(), BehemothTank.createAttributes().build());
         event.put(WAR_MACHINE.get(), WarMachine.createAttributes().build());
+        event.put(ALPHA_PREDATOR.get(), AlphaPredator.createAttributes().build());
     }
 
     // Lets hoppers feed ammo into the turret.

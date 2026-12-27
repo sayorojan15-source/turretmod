@@ -47,6 +47,10 @@ public class ClientSetup {
         WarMachine.clientTick = WarClient::tick;
         event.registerEntityRenderer(TurretMod.WAR_MACHINE.get(), WarRenderer::new);
         event.registerEntityRenderer(TurretMod.WAR_FLARE.get(), ThrownItemRenderer::new);
+        com.example.turretmod.AlphaPredator.clientTick = AlphaClient::tick;
+        com.example.turretmod.AlphaMissile.clientTick = AlphaClient::missile;
+        event.registerEntityRenderer(TurretMod.ALPHA_PREDATOR.get(), AlphaRenderer::new);
+        event.registerEntityRenderer(TurretMod.ALPHA_MISSILE.get(), AlphaMissileRenderer::new);
         SiloBlockEntity.clientEffects = ArtilleryFx::silo;
         event.registerBlockEntityRenderer(TurretMod.SILO_BE.get(), SiloRenderer::new);
         event.registerBlockEntityRenderer(TurretMod.TURRET_BE.get(), TurretRenderer::new);
