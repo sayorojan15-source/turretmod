@@ -8,7 +8,7 @@ public final class WarSpec {
     public static final float DROP = 60F;
     public static final float LANDING_DAMAGE = 40F, LANDING_RADIUS = 9F;
 
-    public static final float HEALTH = 800F;
+    public static final float HEALTH = 1000F;
 
     // abilities
     public static final int NONE = 0, FLAME = 1, PUNCH = 2, STOMP = 3, ROCKETS = 4, RAIL = 5, COUNT = 6;

@@ -34,8 +34,8 @@ public class WarFlare extends ThrowableItemProjectile {
     public void tick() {
         super.tick();
         if (level().isClientSide) {
-            for (int i = 0; i < 4; i++) { // fills the gap since last tick so the trail is unbroken
-                double k = i / 4.0;
+            for (int i = 0; i < 2; i++) { // fills the gap since last tick so the trail is unbroken
+                double k = i / 2.0;
                 level().addParticle(ParticleTypes.END_ROD, getX() - (getX() - xo) * k, getY() - (getY() - yo) * k,
                         getZ() - (getZ() - zo) * k, 0, 0.02, 0);
             }
@@ -68,7 +68,6 @@ public class WarFlare extends ThrowableItemProjectile {
                 float yaw = player == null ? 0F : player.getYRot() + 180F; // faces the caller
                 machine.call(Vec3.atBottomCenterOf(pos), yaw, player);
                 level().addFreshEntity(machine);
-                level().playSound(null, pos, TurretMod.WAR_BEACON.get(), net.minecraft.sounds.SoundSource.BLOCKS, 3F, 1F);
             }
         } else if (player != null) {
             player.displayClientMessage(Component.translatable("message.turretmod.war_blocked"), true);

@@ -165,7 +165,7 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
 
         VertexConsumer out = buffers.getBuffer(RenderType.entityTranslucentEmissive(TEXTURE));
         WarFx.beacon(sink(out, pose.last()), age);
-        glow(pose, buffers, camera, 0, 20F, 0, 22F + 12F * Mth.sin(age * 0.6F));
+        glow(pose, buffers, camera, 0, 20F, 0, 14F + 4F * Mth.sin(age * 0.3F));
 
         if (age < WarSpec.COUNTDOWN) { // a ghost of the machine, turning above the canister
             float appear = Math.min(1F, age / 20F), flicker = 0.8F + 0.2F * Mth.sin(age * 2.7F);

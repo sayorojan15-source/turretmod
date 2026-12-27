@@ -101,18 +101,13 @@ public final class WarClient {
         if (action == WarSpec.FLAME && machine.firing()) fire(level, machine);
     }
 
-    /** Sparks drawn in to the canister, and pings that quicken as the drop nears. The rest is drawn by the renderer. */
+    /** A few sparks drawn in to the canister. The rest is drawn by the renderer. */
     private static void beacon(Level level, Vec3 ground, int age) {
-        for (int i = 0; i < 4; i++) {
-            double a = RANDOM.nextDouble() * Math.PI * 2, r = 3 + RANDOM.nextDouble() * 3;
-            double x = Math.cos(a), z = Math.sin(a);
-            level.addParticle(i % 2 == 0 ? ParticleTypes.ELECTRIC_SPARK : ParticleTypes.SOUL_FIRE_FLAME,
-                    ground.x + x * r, ground.y + 0.15, ground.z + z * r, -x * 0.12, 0.05, -z * 0.12);
-        }
-        level.addAlwaysVisibleParticle(ParticleTypes.END_ROD, true, ground.x + RANDOM.nextGaussian() * 0.3,
-                ground.y + 1 + RANDOM.nextDouble() * 10, ground.z + RANDOM.nextGaussian() * 0.3, 0, 0.3, 0);
-        int left = WarSpec.COUNTDOWN - age;
-        if (age % Math.max(4, left / 6) == 0) sound(TurretMod.WAR_BEACON.get(), ground, 1.5F, 1F + age / 200F);
+        if (age % 3 != 0) return;
+        double a = RANDOM.nextDouble() * Math.PI * 2, r = 2 + RANDOM.nextDouble() * 2;
+        double x = Math.cos(a), z = Math.sin(a);
+        level.addParticle(ParticleTypes.ELECTRIC_SPARK, ground.x + x * r, ground.y + 0.15, ground.z + z * r,
+                -x * 0.1, 0.05, -z * 0.1);
     }
 
     private static void ring(Level level, Vec3 at, double radius, int count, double speed) {

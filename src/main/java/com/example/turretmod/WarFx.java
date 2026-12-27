@@ -107,80 +107,35 @@ public final class WarFx {
         }
     }
 
-    /** The whole call-down, around the canister at the origin. age is ticks since it went off. */
+    /** The call-down, around the canister at the origin. age is ticks since it went off. */
     public static void beacon(Sink s, float age) {
         float countdown = WarSpec.COUNTDOWN, urgency = clamp(age / countdown), appear = clamp(age / 12F);
         boolean hot = age > countdown - 25;
         int main = hot ? ORANGE : BLUE, soft = hot ? GOLD : PALE;
-        float flash = 0.5F + 0.5F * sin(age * (0.35F + urgency * 0.9F));
         float falling = clamp((age - countdown) / WarSpec.FALL);
         float swell = 1F + falling * 2.2F;
 
-        // the pillar: three nested tubes, with bright bands running up it. Until the drop it starts above the
-        // hologram, joined to the canister by a thin thread, so that the hologram stays clear to see.
+        // a slim pillar. Until the drop it starts above the hologram, joined to the canister by a thin thread.
         float base = falling > 0 ? 0F : 6F;
-        column(s, 0.75F * swell * appear, base, 50, age * 0.04F, 10, main, (int) (60 + 30 * flash), 0);
-        column(s, 0.38F * swell * appear, base, 57, -age * 0.07F, 8, soft, 130, 0);
-        column(s, 0.11F * swell * appear, base, 62, age * 0.11F, 6, WHITE, 255, 20);
-        column(s, 0.035F * appear, 0.9F, base, age * 0.2F, 4, soft, 210, 210);
-        for (int i = 0; i < 5; i++) {
-            float h = base + frac(age / 30F + i / 5F) * 20F;
-            column(s, 0.9F * swell * appear, h, h + 0.35F, 0, 12, soft, (int) (170 * (1F - (h - base) / 20F)), 0);
-        }
+        column(s, 0.32F * swell * appear, base, 48, age * 0.04F, 8, main, 80, 0);
+        column(s, 0.08F * swell * appear, base, 56, -age * 0.08F, 6, WHITE, 220, 0);
+        column(s, 0.025F * appear, 0.9F, base, age * 0.2F, 4, soft, 180, 180);
 
-        // two ribbons winding up round it
-        for (int strand = 0; strand < 2; strand++) {
-            for (int i = 0; i < 40; i++) {
-                float h = i * 0.28F, next = h + 0.28F;
-                float a = h * 1.3F - age * 0.28F + strand * (float) Math.PI, b = next * 1.3F - age * 0.28F + strand * (float) Math.PI;
-                float r = (2.3F - h * 0.1F) * appear, q = (2.3F - next * 0.1F) * appear;
-                quad(s, strand == 0 ? soft : main, (int) (230 * (1F - i / 40F)), (int) (230 * (1F - i / 40F)),
-                        cos(a) * r, h, sin(a) * r, cos(a) * r, h + 0.2F, sin(a) * r,
-                        cos(b) * q, next + 0.2F, sin(b) * q, cos(b) * q, next, sin(b) * q);
-            }
+        // the landing mark: one graduated ring, a filling timer and the star
+        float outer = 4.2F * appear, spin = age * 0.02F;
+        arc(s, 0.05F, outer - 0.1F, outer, 0, TAU, 48, main, 210);
+        for (int i = 0; i < 24; i++) {
+            float a = spin + i * TAU / 24, in = outer - (i % 6 == 0 ? 0.6F : 0.3F);
+            bar(s, 0.055F, cos(a) * in, sin(a) * in, cos(a) * (outer - 0.1F), sin(a) * (outer - 0.1F), 0.04F, soft, 170, 170);
         }
+        arc(s, 0.065F, 2.9F * appear, 3.15F * appear, -(float) Math.PI / 2, -(float) Math.PI / 2 + TAU * urgency,
+                Math.max(1, (int) (48 * urgency)), hot ? RED : GOLD, 220);
+        emblem(s, 0.04F, 1.9F * appear, -spin * 2, soft, 75);
 
-        // the landing mark: graduated outer ring, turning dashes, a filling timer and arrows closing in
-        float outer = 5.6F * appear, spin = age * 0.025F;
-        arc(s, 0.05F, outer - 0.16F, outer, 0, TAU, 48, main, 220);
-        arc(s, 0.05F, outer + 0.22F, outer + 0.3F, 0, TAU, 48, main, 110);
-        for (int i = 0; i < 48; i++) {
-            float a = spin + i * TAU / 48, in = outer - (i % 4 == 0 ? 0.75F : 0.42F);
-            bar(s, 0.055F, cos(a) * in, sin(a) * in, cos(a) * (outer - 0.16F), sin(a) * (outer - 0.16F), 0.05F, soft, 200, 200);
-        }
-        for (int i = 0; i < 8; i++) {
-            float a = -spin * 3 + i * TAU / 8;
-            arc(s, 0.06F, 3.55F * appear, 3.85F * appear, a, a + TAU / 14, 3, main, 210);
-        }
-        arc(s, 0.065F, 4.2F * appear, 4.6F * appear, -(float) Math.PI / 2, -(float) Math.PI / 2 + TAU * urgency,
-                Math.max(1, (int) (48 * urgency)), hot ? RED : GOLD, 240);
-        arc(s, 0.07F, 2.3F * appear, 2.42F * appear, 0, TAU, 32, soft, 180);
-        emblem(s, 0.04F, 2.25F * appear, -spin * 2, soft, (int) (70 + 60 * flash));
-        for (int i = 0; i < 4; i++) {
-            float a = i * TAU / 4 + (float) Math.PI / 4, k = frac(age / (hot ? 10F : 20F));
-            float r = (8F - 4.6F * k) * appear;
-            for (int side = -1; side <= 1; side += 2) {
-                bar(s, 0.08F, cos(a) * r, sin(a) * r, cos(a + side * 0.13F) * (r + 0.75F), sin(a + side * 0.13F) * (r + 0.75F),
-                        0.13F, soft, (int) (255 * (1F - k * 0.4F)), (int) (90 * (1F - k)));
-            }
-        }
-        for (int i = 0; i < 3; i++) { // ripples running outwards
-            float k = frac(age / 26F + i / 3F);
-            arc(s, 0.09F, 7.5F * k, 7.5F * k + 0.25F, 0, TAU, 40, main, (int) (150 * (1F - k) * appear));
-        }
-        // a low wall of light round the mark
-        column(s, outer, 0, 0.9F + 0.5F * flash, spin, 32, main, (int) (90 * appear), 0);
-
-        // where it will come through: rings stacked in the sky, sliding down
-        for (int i = 0; i < 4; i++) {
-            float k = frac(age / 34F + i / 4F), h = 34F - 26F * k, r = (4.2F - 2F * k) * appear;
-            arc(s, h, r - 0.2F, r, spin * 4 + i, spin * 4 + i + TAU, 24, soft, (int) (190 * sin(k * (float) Math.PI)));
-        }
-        // lightning licking up from the canister as the time runs out
-        for (int i = 0; i < (int) (2 + urgency * 4); i++) {
-            float a = i * 2.4F + (int) (age / 3F) * 1.7F;
-            bolt(s, new float[]{0, 0.9F, 0}, new float[]{cos(a) * (1.2F + i * 0.35F), 0.1F, sin(a) * (1.2F + i * 0.35F)},
-                    age, i * 97, 0.7F, 0.03F, soft, 220);
+        // where it will come through: two rings sliding down out of the sky
+        for (int i = 0; i < 2; i++) {
+            float k = frac(age / 40F + i / 2F), h = 30F - 22F * k, r = (3.4F - 1.4F * k) * appear;
+            arc(s, h, r - 0.14F, r, 0, TAU, 24, soft, (int) (150 * sin(k * (float) Math.PI)));
         }
     }
 }

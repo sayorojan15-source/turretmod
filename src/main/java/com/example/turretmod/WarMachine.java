@@ -86,7 +86,9 @@ public class WarMachine extends PathfinderMob {
                 .add(Attributes.MAX_HEALTH, WarSpec.HEALTH)
                 .add(Attributes.MOVEMENT_SPEED, 0.2)
                 .add(Attributes.FOLLOW_RANGE, 64)
-                .add(Attributes.ARMOR, 12)
+                // The most the game allows: armour stops at 30, and with full toughness that takes 80% off hits.
+                .add(Attributes.ARMOR, 30)
+                .add(Attributes.ARMOR_TOUGHNESS, 20)
                 .add(Attributes.STEP_HEIGHT, 1.2)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 1.0);
     }
