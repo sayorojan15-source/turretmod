@@ -28,7 +28,7 @@ public class ArtilleryShell extends Entity implements IEntityWithComplexSpawn {
     private int flight = 1;
     private float damage;
     private int modes;
-    public static final int SHELL = 0, BOULDER = 1, GRENADE = 2, CANNON = 3, ROCKET = 4;
+    public static final int SHELL = 0, BOULDER = 1, GRENADE = 2, CANNON = 3, ROCKET = 4, SLUG = 5;
     private int kind; // howitzer shell, silo boulder, strider grenade, tank shell or tank rocket
 
     public static Consumer<ArtilleryShell> clientTick = shell -> {};
@@ -58,7 +58,7 @@ public class ArtilleryShell extends Entity implements IEntityWithComplexSpawn {
 
     private double blast() {
         return kind == BOULDER ? Ballistics.BOULDER_BLAST : kind == GRENADE ? 3.0
-                : kind == CANNON ? 2.6 : kind == ROCKET ? 2.2 : Ballistics.BLAST;
+                : kind == CANNON ? 2.6 : kind == SLUG ? 3.0 : kind == ROCKET ? 2.2 : Ballistics.BLAST;
     }
 
     public int flight() {
@@ -143,7 +143,8 @@ public class ArtilleryShell extends Entity implements IEntityWithComplexSpawn {
             if (amount <= 0 || level.clip(new ClipContext(eye, middle, ClipContext.Block.COLLIDER,
                     ClipContext.Fluid.NONE, CollisionContext.empty())).getType() != HitResult.Type.MISS) continue;
             mob.invulnerableTime = 0;
-            if (mob.hurt(level.damageSources().explosion(null, null), amount)) {
+            // Railgun slugs go straight through armour.
+            if (mob.hurt(kind == SLUG ? level.damageSources().magic() : level.damageSources().explosion(null, null), amount)) {
                 double force = 1.6 * amount / damage;
                 mob.knockback(force, at.x - mob.getX(), at.z - mob.getZ());
                 mob.setDeltaMovement(mob.getDeltaMovement().add(0, 0.3 * force, 0));
@@ -153,7 +154,8 @@ public class ArtilleryShell extends Entity implements IEntityWithComplexSpawn {
         PacketDistributor.sendToPlayersNear(level, null, at.x, at.y, at.z, 192,
                 new ArtilleryFxPayload(kind == BOULDER ? ArtilleryFxPayload.BOULDER
                         : kind == GRENADE || kind == ROCKET ? ArtilleryFxPayload.GRENADE
-                        : kind == CANNON ? ArtilleryFxPayload.CANNON : ArtilleryFxPayload.IMPACT, blockPosition(), at, 0F, 0F));
+                        : kind == CANNON ? ArtilleryFxPayload.CANNON : kind == SLUG ? ArtilleryFxPayload.SLUG
+                        : ArtilleryFxPayload.IMPACT, blockPosition(), at, 0F, 0F));
         discard();
     }
 

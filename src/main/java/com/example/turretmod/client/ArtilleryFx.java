@@ -65,6 +65,7 @@ public final class ArtilleryFx {
         else if (fx.kind() == ArtilleryFxPayload.BOULDER) boulderImpact(level, fx.at());
         else if (fx.kind() == ArtilleryFxPayload.GRENADE) grenadeImpact(level, fx.at());
         else if (fx.kind() == ArtilleryFxPayload.CANNON) cannonImpact(level, fx.at());
+        else if (fx.kind() == ArtilleryFxPayload.SLUG) slugImpact(level, fx.at());
         else impact(level, fx.at());
     }
 
@@ -182,6 +183,19 @@ public final class ArtilleryFx {
         ArtilleryShake.add(at, 1.6F, 22, 9);
     }
 
+    private static void slugImpact(ClientLevel level, Vec3 at) {
+        sound(TurretMod.ARTILLERY_IMPACT.get(), at, 4F, 1.6F);
+        particle(level, ParticleTypes.EXPLOSION_EMITTER, at, 0, 0, 0);
+        particle(level, ParticleTypes.FLASH, at.add(0, 0.5, 0), 0, 0, 0);
+        for (int i = 0; i < 30; i++) {
+            particle(level, ParticleTypes.ELECTRIC_SPARK, at, spread(0.7), spread(0.7), spread(0.7));
+            if (i % 3 == 0) particle(level, ParticleTypes.LARGE_SMOKE, at.add(spread(0.5), 0.2, spread(0.5)),
+                    spread(0.06), 0.05, spread(0.06));
+        }
+        dust(level, at, 0.3, 3, 34, 0.5);
+        ArtilleryShake.add(at, 2F, 24, 9);
+    }
+
     /** Smoke that trails from the barrel after a shot. */
     public static void gun(ArtilleryBlockEntity gun) {
         if (gun.fireAge >= 70 || gun.fireAge % 3 != 0 || !(gun.getLevel() instanceof ClientLevel level)) return;
@@ -196,6 +210,14 @@ public final class ArtilleryFx {
     public static void shell(ArtilleryShell shell) {
         if (!(shell.level() instanceof ClientLevel level)) return;
         Vec3 step = shell.getDeltaMovement();
+        if (shell.kind() == ArtilleryShell.SLUG) { // sparks and a thin vapour ring left in its wake
+            for (int i = 0; i < 4; i++) {
+                Vec3 at = shell.position().subtract(step.scale(i / 4.0));
+                particle(level, ParticleTypes.ELECTRIC_SPARK, at, spread(0.12), spread(0.12), spread(0.12));
+                if (i % 2 == 0) particle(level, ParticleTypes.SMOKE, at, 0, 0.01, 0);
+            }
+            return;
+        }
         if (shell.kind() == ArtilleryShell.GRENADE || shell.kind() == ArtilleryShell.ROCKET) {
             particle(level, ParticleTypes.SMOKE, shell.position(), 0, 0, 0);
             return;

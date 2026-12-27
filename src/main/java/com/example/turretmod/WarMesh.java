@@ -154,178 +154,255 @@ public final class WarMesh {
         torso();
         arms();
         guns();
+        beacon();
     }
 
     private static void pelvis() {
         begin("pelvis");
-        box(METAL, -9, 43, -7, 9, 52, 7);
-        box(DARK, -6, 40, -5, 6, 44, 5);
-        tube(STEEL, 0, 0, 48, 0, -13, 13, 3.5, 8);
-        // the pointed skirt plate hanging in front
-        loft(OLIVE, new float[][]{v(-8, 52, 9), v(8, 52, 9), v(8, 52, 12), v(-8, 52, 12)},
-                new float[][]{v(-6, 38, 11), v(6, 38, 11), v(6, 38, 13.5), v(-6, 38, 13.5)});
-        loft(OLIVE, new float[][]{v(-6, 38, 11), v(6, 38, 11), v(6, 38, 13.5), v(-6, 38, 13.5)},
-                new float[][]{v(-0.6, 27, 12.5), v(0.6, 27, 12.5), v(0.6, 27, 14), v(-0.6, 27, 14)});
-        box(DARK, -8.5, 51, 8.5, 8.5, 53.5, 12.5);
-        box(DARK, -7, 40, -9.5, 7, 51, -7);
+        box(METAL, -10, 43, -8, 10, 53, 7);
+        box(DARK, -7, 39, -6, 7, 45, 6);
+        tube(STEEL, 0, 0, 48, 0, -15, 15, 4, 10);
+        // the long pointed skirt plate
+        loft(OLIVE, new float[][]{v(-8.5, 54, 8), v(8.5, 54, 8), v(8.5, 54, 12), v(-8.5, 54, 12)},
+                new float[][]{v(-6, 36, 11), v(6, 36, 11), v(6, 36, 14.5), v(-6, 36, 14.5)});
+        loft(OLIVE, new float[][]{v(-6, 36, 11), v(6, 36, 11), v(6, 36, 14.5), v(-6, 36, 14.5)},
+                new float[][]{v(-0.5, 23, 13), v(0.5, 23, 13), v(0.5, 23, 14.5), v(-0.5, 23, 14.5)});
+        box(DARK, -7, 40, -11, 7, 52, -8);
     }
 
     private static void legs() {
         for (int side = -1; side <= 1; side += 2) {
             begin(side < 0 ? "thigh_r" : "thigh_l");
-            box(METAL, -3.5, -23, -3.5, 3.5, 2, 3.5);
-            box(OLIVE, -6, -19, -5, 6, -1, 6);
-            box(DARK, -6.6, -6, -5.6, 6.6, -2, 6.6);
-            // hip armour with the white star
-            double outer = side * 6.0;
-            box(OLIVE, Math.min(outer, outer + side * 2.5), -15, -5, Math.max(outer, outer + side * 2.5), 3, 7);
-            box(STAR, -4.6, -16, 6, 4.6, -6.8, 7.2);
-            box(STAR, Math.min(outer + side * 2.5, outer + side * 3.3), -11, -3.5,
-                    Math.max(outer + side * 2.5, outer + side * 3.3), 1, 6);
+            box(METAL, -4, -23, -4, 4, 3, 4);
+            // one big wedge of armour, widest towards the knee, carrying the star
+            wedge(OLIVE, 6, -19, -5, 9.5, 7.5, 3, -6, 6);
+            box(DARK, -6.4, -21, -5.4, 6.4, -19, 8);
+            tube(GREY, 0, 0, 0, -1, side < 0 ? -10.5 : 6.5, side < 0 ? -6.5 : 10.5, 5.4, 14);
+            tube(METAL, 0, 0, 0, -1, side < 0 ? -11 : 10.5, side < 0 ? -10.5 : 11, 3, 10);
+            wedge(STAR, 5.8, -15.5, 8, 9.1, 5.8, -3.9, 6, 7.2);
+            box(OLIVE, side < 0 ? -9.5 : 6.5, -13, -4, side < 0 ? -6.5 : 9.5, 2, 4);
         }
         begin("shin");
-        tube(STEEL, 0, 0, 0, 0, -6.5, 6.5, 4, 8);
-        box(GREY, -5, -6, 1, 5, 5, 7.5);          // knee armour
-        box(WHITE, -4, -4.5, 7.5, 4, 3.5, 8.8);
-        box(BLACK, -2, -2.5, 8.8, 2, 0.5, 9.3);
-        box(METAL, -3, -21, -3, 3, -2, 3);
-        tube(STEEL, 1, -3.6, 0, -3.6, -21, -5, 1.2, 6); // pistons behind
-        tube(STEEL, 1, 3.6, 0, -3.6, -21, -5, 1.2, 6);
-        wedge(OLIVE, 5.5, -21, -2, 7, 4.5, -8, -1, 5.5);
-        box(WHITE, -5.8, -18, 5, -3.8, -9, 7.6);
-        box(WHITE, 3.8, -18, 5, 5.8, -9, 7.6);
-        box(WHITE, -3.8, -11, 5.6, 3.8, -9, 7);
-        tube(STEEL, 0, 0, -23, 0, -5, 5, 2.6, 8);
+        tube(GREY, 0, 0, 0, 1, -7.5, 7.5, 5.2, 10);   // knee roller
+        tube(STEEL, 0, 0, 0, 1, -8.4, 8.4, 2, 8);
+        box(METAL, -3.5, -22, -3.5, 3.5, -1, 3);
+        // the big waisted knee armour
+        wedge(GREY, 7, -10, 2, 9, 8, -4.5, 2, 9.5);
+        box(GREY, -4.6, -14, 2, 4.6, -10, 8.4);
+        wedge(GREY, 7.5, -20, 1, 9, 6.6, -14, 2, 8.6);
+        box(BLACK, -6.6, -14, 3, -4.6, -10, 7);
+        box(BLACK, 4.6, -14, 3, 6.6, -10, 7);
+        box(WHITE, -4, -8, 9.2, 4, -6, 10);
+        wedge(OLIVE, 4.6, -22, -7, -2, 5.4, -8, -7.5, -2);  // calf
+        tube(BLACK, 1, -3.8, 0, -4, -23, -7, 1.5, 6);
+        tube(BLACK, 1, 3.8, 0, -4, -23, -7, 1.5, 6);
+        tube(STEEL, 0, 0, -23, 0, -6, 6, 3, 8);
 
-        begin("foot");
-        box(METAL, -3.5, -3, -3, 3.5, 2, 3);
-        box(DARK, -6, -7, -5, 6, -3, 5);
-        for (int side = -1; side <= 1; side += 2) { // two broad toes and a heel
-            double a = side < 0 ? -6.5 : 1.2, b = side < 0 ? -1.2 : 6.5;
-            plate(OLIVE, a, b, 4, -2.5, 8, -2.5, 13, -5, 13, -7, 4, -7);
-            box(GREY, a + 0.6, -7, 13, b - 0.6, -5.4, 14.5);
+        begin("foot"); // sole at y = -7
+        box(METAL, -5, -4, -5, 5, 1.5, 4);
+        tube(GREY, 0, 0, -1, -1, -6.8, 6.8, 3.6, 12);           // ankle pins
+        tube(STEEL, 0, 0, -1, -1, -7.2, 7.2, 1.6, 8);
+        for (int side = -1; side <= 1; side += 2) { // two long grey toes, split apart
+            double a = side < 0 ? -8.6 : 2.4, b = side < 0 ? -2.4 : 8.6;
+            plate(GREY, a, b, 2, -3, 9, -3, 18, -5, 18, -7, 2, -7);
+            box(DARK, a + 0.7, -7, 18, b - 0.7, -5.4, 19);
+            strut(GREY, 0.85, side * 6.4, -3, 10, side * 6.4, 6, 3);   // the loop guard over the cap
+            strut(GREY, 0.85, side * 6.4, 6, 3, side * 6.4, -2, -6);
         }
-        plate(GREY, -4, 4, -5, -3, -9, -5.5, -9, -7, -5, -7);
+        // white cap over the instep, with its blue tab
+        plate(WHITE, -5.4, 5.4, -1, 1, 3, 5.6, 8, 4, 13, -3, 1, -3);
+        box(BLUE, -2, 3.6, 7.6, 2, 4.8, 9);
+        strut(GREY, 0.85, -6.4, 6, 3, 6.4, 6, 3);
+        box(GREY, -4.5, -7, -12, 4.5, -3, -4);                   // heel
+        box(DARK, -5, -7, -5, 5, -4, 4);
     }
 
     private static void torso() {
         begin("torso");
-        tube(STEEL, 1, 0, 0, 0, 50, 56, 8, 10);            // waist ring
-        wedge(OLIVE, 13, 54, -13, 10, 18, 62, -15, 12);     // hull
-        box(OLIVE, -18, 62, -15, 18, 74, 11);
-        wedge(DARK, 18, 74, -15, 11, 12, 78, -12, 7);
-        // cockpit block: white shell with two dark windows, jutting forward
-        plate(WHITE, -8.5, 8.5, 8, 56, 8, 79, 17, 79, 24, 72, 24, 59, 19, 56);
-        plate(GLASS, -4.5, 4.5, 17.2, 79.4, 24.4, 72.2, 23.4, 71.4, 16.4, 78.4);
-        box(GLASS, -4.5, 60, 23.6, 4.5, 68, 24.8);
-        box(GREY, -6, 56.5, 20, 6, 59, 24.4);
+        tube(STEEL, 1, 0, 0, -1, 49, 57, 9, 12);
+        wedge(OLIVE, 12, 55, -13, 9, 19, 64, -15, 11);
+        box(OLIVE, -19, 64, -15, 19, 74, 9);
+        wedge(OLIVE, 19, 74, -15, 9, 13, 80, -12, 4);
+        // cockpit: a long white head sloping down and forward between two olive cheeks
+        plate(WHITE, -9.5, 9.5, 0, 62, 0, 83, 8, 82, 26, 67, 25, 58, 19, 56, 11, 61);
+        plate(GLASS, -5, 5, 8.6, 82.4, 22, 71.2, 21.3, 70.4, 7.9, 81.6);      // window on the slope
+        strut(GREY, 0.6, -5.8, 82.6, 8.4, 5.8, 82.6, 8.4);
+        strut(GREY, 0.8, -10.2, 70.6, 22.4, 10.2, 70.6, 22.4);                // bar across the brow
+        box(BLACK, -3.4, 59, 24.6, 3.4, 68, 26.3);                            // dark strip down the face
         for (int side = -1; side <= 1; side += 2) {
-            double a = side < 0 ? -11 : 8.5, b = side < 0 ? -8.5 : 11;
-            plate(WHITE, a, b, 8, 58, 8, 77, 18, 77, 21, 72, 21, 62, 16, 58);
-            box(LAMP, side * 11 - 0.6, 66, 17, side * 11 + 0.6, 69, 20);
-            box(BLACK, side * 9.2 - 0.8, 60, 20.5, side * 9.2 + 0.8, 70, 22.5);
-            // collar rails over the cockpit
-            strut(GREY, 0.8, side * 10, 80, 6, side * 10, 80, 17);
-            strut(GREY, 0.8, side * 10, 80, 17, side * 9, 76, 21);
-            // shoulder joint and the big angled pauldron
-            tube(STEEL, 0, 0, 68, 0, side < 0 ? -26 : 17, side < 0 ? -17 : 26, 4.5, 8);
-            double in = side * 18.0, out = side * 32.0;
-            double lo = Math.min(in, out), hi = Math.max(in, out);
-            plate(OLIVE, lo, hi, -9, 70, -9, 78, 7, 78, 11, 72, 11, 70);
-            plate(STRIPE, lo + 1, hi - 1, -7, 78, -7, 79, 6.6, 79, 7.4, 78);
-            plate(STRIPE, lo + 1, hi - 1, 7.4, 78.2, 11.4, 72.2, 12.2, 72.8, 8.2, 78.8);
-            box(WHITE, lo - 0.3, 69, -9.5, hi + 0.3, 70.5, 11.5);
+            strut(GREY, 0.6, side * 5.8, 82.6, 8.4, side * 5.8, 70.8, 22.6);  // window frame
+            strut(GREY, 0.8, side * 2.8, 70, 25.6, side * 5.4, 63, 27);       // chevrons framing the face
+            strut(GREY, 0.8, side * 5.4, 63, 27, side * 3.4, 56, 24.5);
+            box(BLUE, side * 4.6 - 0.8, 57.5, 25.2, side * 4.6 + 0.8, 61.5, 26.4);
+            double in = side * 9.5, out = side * 14.5, lo = Math.min(in, out), hi = Math.max(in, out);
+            plate(OLIVE, lo, hi, -11, 66, -11, 82, -1, 85, 9, 79, 13, 69, 7, 62, -5, 62);
+            double face = side * 14.5, proud = side * 15.3;                  // the dark side window with its cross
+            plate(BLACK, Math.min(face, proud), Math.max(face, proud), 7, 74, 1, 79, -5, 78, -5.5, 68.5, 3, 66);
+            strut(GREY, 0.35, side * 15.4, 78, -4.5, side * 15.4, 68.5, 4);
+            strut(GREY, 0.35, side * 15.4, 69, -5, side * 15.4, 76, 5);
+            // the grey frame running round the top of the head
+            strut(GREY, 0.85, side * 11, 85.4, -1, side * 11, 80, 9);
+            strut(GREY, 0.85, side * 11, 80, 9, side * 10.4, 69, 27);
+            strut(GREY, 0.85, side * 10.4, 69, 27, side * 10, 57, 26);
+            strut(GREY, 0.85, side * 10, 57, 26, side * 10, 56, 17);
+            // white side boxes with slit lamps
+            double a = side < 0 ? -13 : 9.5, b = side < 0 ? -9.5 : 13;
+            plate(WHITE, a, b, 9, 60, 11, 70, 17, 69, 23, 65, 23, 60, 17, 57.5);
+            box(BLACK, side * 11.3 - 1.2, 61.5, 22.6, side * 11.3 + 1.2, 66.5, 23.5);
+            box(LAMP, side * 11.3 - 0.45, 62.2, 23.3, side * 11.3 + 0.45, 65.8, 23.9);
+            // shoulder joint, pauldron and hub
+            tube(GREY, 0, 0, 69, -1, side < 0 ? -25 : 14, side < 0 ? -14 : 25, 6, 10);
+            in = side * 21.0;
+            out = side * 34.0;
+            lo = Math.min(in, out);
+            hi = Math.max(in, out);
+            plate(OLIVE, lo, hi, -10, 66, -10, 77, 7, 77, 12, 70, 12, 64, 5, 62);
+            plate(STRIPE, lo + 1.5, hi - 1.5, 7.3, 77.3, 12.4, 70.2, 13, 70.7, 7.9, 77.8);
+            tube(GREY, 0, 0, 69, -1, side < 0 ? -36.5 : 34, side < 0 ? -34 : 36.5, 5, 10);
         }
-        // back pack and exhausts
-        box(DARK, -13, 58, -22, 13, 74, -15);
-        box(VENT, -10, 61, -23, 10, 71, -22);
+        // the ammunition box behind the head
+        box(WHITE, -7.5, 76, -16, 7.5, 86, -6);
+        box(GREY, -5.5, 77.5, -17, 5.5, 84.5, -16);
+        strut(BLACK, 0.45, -5, 78, -17.2, 5, 84, -17.2);
+        strut(BLACK, 0.45, -5, 84, -17.2, 5, 78, -17.2);
+        box(METAL, -5, 86, -14.5, 5, 87, -8);
+        box(DARK, -13, 58, -23, 13, 76, -15);
+        box(VENT, -10, 61, -24, 10, 72, -23);
         for (int side = -1; side <= 1; side += 2) {
-            tube(METAL, 1, side * 14, 0, -19, 62, 80, 2.6, 8);
-            tube(BLACK, 1, side * 14, 0, -19, 80, 81, 1.8, 8);
+            tube(METAL, 1, side * 15, 0, -19, 62, 80, 2.8, 8);
+            tube(BLACK, 1, side * 15, 0, -19, 80, 81, 2, 8);
         }
     }
 
     private static void arms() {
         for (int side = -1; side <= 1; side += 2) {
             begin(side < 0 ? "upperarm_r" : "upperarm_l");
-            box(METAL, -3, -17, -3, 3, 3, 3);
-            box(OLIVE, -5.5, -13, -5, 5.5, 1, 5);
-            box(STAR, side * 5.5 - 0.5, -11.5, -4.5, side * 5.5 + 0.9, -0.5, 4.5);
-            box(DARK, -5.8, -15, -5.3, 5.8, -13, 5.3);
-            tube(STEEL, 0, 0, -17, 0, -5.5, 5.5, 3.4, 8);
+            box(METAL, -3.5, -18, -3.5, 3.5, 3, 3.5);
+            wedge(OLIVE, 5.5, -14, -5, 5.5, 6.5, 1, -6, 6);
+            box(STAR, side * 6 - 0.5, -11.5, -4.5, side * 6 + 0.8, -0.5, 4.5);
+            box(DARK, -3, -9, 5.4, 3, -5, 6.2);
+            tube(GREY, 0, 0, -17, 0, -6, 6, 4.4, 10);
         }
         begin("fist"); // right forearm
-        box(METAL, -3.5, -6, -3.5, 3.5, 2, 3.5);
-        wedge(OLIVE, 6.5, -19, -6, 6.5, 5.5, -3, -5, 5.5);
-        box(PANEL, -7.6, -17, -4.5, -6.3, -5, 4.5);
-        box(BLACK, -8, -13, -3.5, -7.5, -12, 3.5);
-        box(BLACK, -8, -9, -3.5, -7.5, -8, 3.5);
-        box(GREY, -4, -22, -4, 4, -19, 4);
-        box(GREY, -6, -30, -4.5, 6, -22, 4);          // the fist
-        for (int i = 0; i < 4; i++) {
-            double x = -6 + i * 3.1;
-            box(STEEL, x, -32, -1, x + 2.6, -24, 6.2);
-            box(METAL, x, -33, -3.5, x + 2.6, -30, 1);
+        box(METAL, -4, -6, -4, 4, 2, 4);
+        wedge(OLIVE, 7.5, -20, -7, 7.5, 6, -3, -5.5, 6);
+        box(PANEL, -8.6, -18, -5, -7.2, -6, 5);
+        box(WHITE, -7.9, -20.4, -7.4, 7.9, -17.6, 6.4);
+        box(GREY, -4.5, -23, -4.5, 4.5, -20, 4.5);
+        box(GREY, -6.5, -28, -5, 6.5, -23, 4.5);
+        for (int i = 0; i < 4; i++) { // knuckled fingers curled under
+            double x = -6.6 + i * 3.35;
+            box(GREY, x, -33, 2, x + 2.9, -26.5, 7);
+            box(METAL, x, -35, -2.5, x + 2.9, -31, 3.5);
+            box(GREY, x, -33, -5.5, x + 2.9, -29, -2);
         }
-        box(GREY, 6, -29, -1, 8.5, -23, 4);           // thumb
+        box(GREY, 6.5, -30, -1, 9.5, -23, 4.5);
+        box(METAL, 6.8, -33, 1, 9.2, -29, 5);
 
         begin("flamer"); // left forearm
-        box(METAL, -3.5, -6, -3.5, 3.5, 2, 3.5);
-        wedge(OLIVE, 6.5, -18, -6, 7, 5.5, -3, -5, 6);
-        box(PANEL, 6.3, -16, -4.5, 7.6, -5, 4.5);
-        tube(ORANGE, 1, 0, 0, -8.5, -17, -3, 3, 8);   // fuel bottle
-        tube(STEEL, 1, 0, 0, -8.5, -3, -1.5, 1.6, 6);
-        strut(BLACK, 0.8, 0, -17, -8.5, 0, -21, -3);
-        tube(DARK, 1, 0, 0, 0, -22, -18, 5.2, 10);
-        tube(METAL, 1, 0, 0, 0, -28, -22, 3.8, 10);
-        for (int i = 0; i < 3; i++) tube(STEEL, 1, 0, 0, 0, -23.5 - i * 2, -22.5 - i * 2, 4.6, 10);
-        tube(DARK, 1, 0, 0, 0, -30, -28, 5, 10);
-        tube(BLACK, 1, 0, 0, 0, -30.3, -30, 3.2, 10);
-        box(STEEL, -0.8, -31, 3.6, 0.8, -27, 5.2);    // pilot light
-        box(GLOW, -0.5, -31.4, 3.9, 0.5, -31, 4.9);
+        box(METAL, -4, -6, -4, 4, 2, 4);
+        wedge(OLIVE, 7.5, -22, -6.5, 7.5, 6.5, -3, -6, 6);
+        for (int side = -1; side <= 1; side += 2) { // the two prongs at the elbow end
+            plate(OLIVE, side < 0 ? -7.5 : 3.5, side < 0 ? -3.5 : 7.5, -6, -3, -3, 9, -1, -3);
+        }
+        for (int i = 0; i < 2; i++) { // two braced panels on the face
+            double y = -20 + i * 8.6;
+            box(GREY, -5.6, y, 6.3, 5.6, y + 7.6, 7.8);
+            box(METAL, -4.6, y + 1, 7.8, 4.6, y + 6.6, 8.1);
+            strut(BLACK, 0.55, -4.4, y + 1.2, 8.3, 4.4, y + 6.4, 8.3);
+        }
+        box(GREY, 7.4, -19, -4, 10.4, -4, 3);                 // side tanks
+        box(GREY, -10.4, -17, -3, -7.4, -8, 3);
+        box(BLACK, 10.4, -18, -3, 10.8, -5, 2);
+        for (int side = -1; side <= 1; side += 2) {           // looping hoses
+            strut(BLACK, 1.1, side * 9, -5, -3, side * 11.5, -11, -7);
+            strut(BLACK, 1.1, side * 11.5, -11, -7, side * 9, -20, -6);
+            strut(BLACK, 1.1, side * 9, -20, -6, side * 4, -25, -2);
+        }
+        box(DARK, -5.2, -24, -5, 5.2, -22, 6);
+        box(GREY, -4, -34, -3.6, 4, -24, 4.4);                // the vented nozzle block
+        for (int i = 0; i < 6; i++) box(BLACK, -3.2, -32.8 + i * 1.45, 4.4, 3.2, -32.1 + i * 1.45, 4.9);
+        for (int side = -1; side <= 1; side += 2) box(METAL, side * 4.1 - 0.4, -33, -2.6, side * 4.1 + 0.4, -25, 3.4);
+        tube(GREY, 1, 0, 0, 0.4, -36, -34, 2.9, 12);
+        tube(WHITE, 1, 0, 0, 0.4, -38.4, -36, 3.1, 12);
+        tube(BLACK, 1, 0, 0, 0.4, -39, -38.3, 2, 12);
+        strut(GREY, 0.9, 0, -23, 6, 0, -36, 7);               // stalk carrying the pilot light
+        box(OLIVE, -2.2, -40.5, 5, 2.2, -35.5, 9.4);
+        box(BLACK, -1.6, -39.6, 9.4, 1.6, -36.6, 9.8);
+        box(GLOW, -0.5, -40.9, 6.6, 0.5, -40.4, 7.8);
     }
 
     private static void guns() {
-        begin("rail"); // origin at the trunnion
-        box(OLIVE, -4.5, -4.5, -16, 4.5, 4.5, 16);
-        box(DARK, -5, -5, -4, 5, 5, 4);
-        box(OLIVE, -3.8, 1.2, 16, 3.8, 4.2, 40);      // the two rails
-        box(OLIVE, -3.8, -4.2, 16, 3.8, -1.2, 40);
-        box(BLACK, -2.6, -1.2, 16, 2.6, 1.2, 37);
-        box(BLUE, -1.2, -0.5, 37, 1.2, 0.5, 38);
-        for (double z : new double[]{17, 27, 37}) box(GREY, -4.6, -5, z, 4.6, 5, z + 2.5);
-        box(BLACK, -3.4, 1.8, 40, 3.4, 3.6, 41);
-        box(BLACK, -3.4, -3.6, 40, 3.4, -1.8, 41);
-        box(BLUE, -4.7, -0.7, -14, -4.5, 0.7, 14);    // charge strips
-        box(BLUE, 4.5, -0.7, -14, 4.7, 0.7, 14);
-        // rear support structure: a braced frame carried behind the breech
-        box(METAL, -3, -3, -20, 3, 3, -16);
-        lattice(GREY, 0, 2, -24, 8);
-        lattice(GREY, 0, 2, -19.5, 5);
-        for (int sx = -1; sx <= 1; sx += 2) {
-            for (int sy = -1; sy <= 1; sy += 2) strut(STEEL, 0.6, sx * 8, 2 + sy * 8, -24, sx * 4, sy * 3, -16);
+        begin("rail"); // origin at the rear hinge; the gun runs forward from it
+        tube(GREY, 0, 0, 0, 0, -4.4, 4.4, 4.8, 14);              // hinge drum
+        tube(METAL, 0, 0, 0, 0, -5, 5, 3.2, 14);
+        tube(GREY, 0, 0, -4.6, 1.5, -3.4, 3.4, 1.7, 8);
+        box(GREY, -3.2, -2.5, 3, 3.2, 3.6, 27);                  // breech
+        box(METAL, -3.5, -1.5, 8, 3.5, 2, 20);
+        box(OLIVE, -2.8, 3.6, 4, 2.8, 5.2, 30);                  // top strip
+        for (double z : new double[]{9, 12}) tube(BLACK, 1, 0, 0, z, 5.2, 5.6, 1, 8);
+        box(OLIVE, -3.8, -2, 27, 3.8, 4.8, 56);                  // barrel shroud
+        box(DARK, -3.2, 4.8, 33, 3.2, 5.4, 50);
+        box(GREY, -2.6, -4.6, 1, 2.6, -2, 55);                   // under-rail, full length
+        box(METAL, -1.8, -2.6, 27, 1.8, -2, 56);
+        box(WHITE, -3.9, -2.2, 56, 3.9, 5, 58);                  // muzzle collar
+        box(BLACK, -2.2, -0.4, 58, 2.2, 3.2, 58.4);
+        for (int side = -1; side <= 1; side += 2) {              // four slanted slats a side
+            for (int i = 0; i < 4; i++) {
+                strut(BLACK, 0.55, side * 3.9, -1.2, 33 + i * 2.6, side * 3.9, 4, 30 + i * 2.6);
+            }
+            strut(BLUE, 0.25, side * 3.95, 1.4, 44, side * 3.95, 1.4, 54);
         }
 
-        begin("railmount"); // fixed to the roof under each gun
-        box(METAL, -4, 76, -10, 4, 83, 4);
-        tube(STEEL, 0, 0, 87, -4, -5.8, 5.8, 2.2, 8);
-        box(GREY, -6, 80, -7, -4.6, 88, -1);
-        box(GREY, 4.6, 80, -7, 6, 88, -1);
-        strut(STEEL, 0.9, 0, 77, -11, 0, 85, -20);
+        begin("railmount"); // the hinge brackets, fixed to the back of the hull
+        strut(GREY, 1.2, -3, 80, -12, -2, 89, -17);
+        strut(GREY, 1.2, 3, 80, -12, 2, 89, -17);
+        tube(STEEL, 0, 0, 89, -17, -5.4, 5.4, 1.8, 8);
+        strut(STEEL, 0.9, 0, 72, -17, 0, 86, -18);
 
-        begin("pod"); // origin at its pivot
-        box(OLIVE, -7.5, -5, -9, 7.5, 5, 7);
-        box(DARK, -8, -5.5, -5, 8, 5.5, -2);
-        box(GREY, -8, -5.5, 6, 8, 5.5, 8);
-        for (int tube = -1; tube <= 1; tube += 2) { // two missiles a pod
-            tube(STEEL, 2, tube * 3.5, 0, 0, 8, 9, 3.3, 10);
-            tube(BLACK, 2, tube * 3.5, 0, 0, 9, 9.3, 2.5, 10);
-            tube(WHITE, 2, tube * 3.5, 0, 0, 9.3, 10, 1.2, 8);
-        }
-        lattice(GREY, 0, 0, -12, 7);                  // rear frame
+        begin("pod"); // a wire cage round two fat rockets
         for (int sx = -1; sx <= 1; sx += 2) {
-            for (int sy = -1; sy <= 1; sy += 2) strut(STEEL, 0.6, sx * 7, sy * 7, -12, sx * 6, sy * 4, -9);
+            for (int sy = -1; sy <= 1; sy += 2) strut(GREY, 0.8, sx * 8, sy * 6, -7, sx * 8, sy * 6, 8);
+            strut(GREY, 0.6, sx * 8, -6, -7, sx * 8, 6, 8);
         }
-        box(METAL, -3, -9, -5, 3, -5, 1);             // stalk down to the shoulder
+        for (double z : new double[]{-7, 8}) {
+            for (int s = -1; s <= 1; s += 2) {
+                strut(GREY, 0.8, -8, s * 6, z, 8, s * 6, z);
+                strut(GREY, 0.8, s * 8, -6, z, s * 8, 6, z);
+            }
+        }
+        strut(GREY, 0.6, -8, -6, -7, 8, 6, -7);
+        strut(GREY, 0.6, -8, 6, -7, 8, -6, -7);
+        for (int side = -1; side <= 1; side += 2) {
+            tube(METAL, 2, side * 3.8, 0, 0, -5, 7, 3.6, 10);
+            tube(GREY, 2, side * 3.8, 0, 0, 7, 9, 3.2, 10);
+            strut(BLACK, 0.55, side * 3.8 - 1.8, -1.8, 9.2, side * 3.8 + 1.8, 1.8, 9.2);
+        }
+        box(METAL, -3, -8, -5, 3, -5, 3);
+    }
+
+    /** The beacon canister that sits where the machine will land. */
+    private static void beacon() {
+        begin("beacon");
+        tube(METAL, 1, 0, 0, 0, 0, 2.5, 8, 8);
+        tube(DARK, 1, 0, 0, 0, 2.5, 4, 6, 8);
+        tube(OLIVE, 1, 0, 0, 0, 4, 7, 4.6, 8);
+        tube(BLUE, 1, 0, 0, 0, 7, 13, 3, 8);
+        tube(OLIVE, 1, 0, 0, 0, 13, 15, 4.6, 8);
+        tube(DARK, 1, 0, 0, 0, 15, 16.5, 3, 8);
+        for (int i = 0; i < 4; i++) {
+            double a = i * Math.PI / 2 + Math.PI / 4, c = Math.cos(a), d = Math.sin(a);
+            strut(STEEL, 0.9, c * 13, 0.6, d * 13, c * 6, 6, d * 6);
+            strut(STEEL, 0.9, c * 6, 6, d * 6, c * 4.4, 13, d * 4.4);
+            box(GREY, c * 13 - 1.6, 0, d * 13 - 1.6, c * 13 + 1.6, 1.6, d * 13 + 1.6);
+        }
+        begin("beaconhead"); // turns on top
+        tube(METAL, 1, 0, 0, 0, 17, 18.5, 2.4, 8);
+        for (int i = 0; i < 3; i++) {
+            double a = i * Math.PI * 2 / 3, c = Math.cos(a), d = Math.sin(a);
+            strut(GREY, 0.55, 0, 18, 0, c * 7, 21, d * 7);
+            box(BLUE, c * 7 - 0.8, 20.4, d * 7 - 0.8, c * 7 + 0.8, 22.4, d * 7 + 0.8);
+        }
+        box(GLOW, -1.2, 19, -1.2, 1.2, 23, 1.2);
     }
 }

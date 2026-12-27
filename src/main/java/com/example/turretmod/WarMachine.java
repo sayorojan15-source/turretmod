@@ -53,6 +53,7 @@ public class WarMachine extends PathfinderMob {
     private static final EntityDataAccessor<Integer> ACTION = id(EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> STARTED = id(EntityDataSerializers.INT);
     private static final EntityDataAccessor<Vector3f> AIM = id(EntityDataSerializers.VECTOR3);
+    private static final EntityDataAccessor<Boolean> FIRING = id(EntityDataSerializers.BOOLEAN);
     private static final int LEASH = 32;
 
     private static <T> EntityDataAccessor<T> id(EntityDataSerializer<T> serializer) {
@@ -63,14 +64,17 @@ public class WarMachine extends PathfinderMob {
     private BlockPos home;
     private UUID caller;
     private Mob target;
-    private boolean struck;
+    private boolean struck, greeted, warned;
+    private final long[] spoke = new long[WarSpec.VO_LINES + 1];
+    private int held;
 
     /** Set by the client, so that this class never touches client code. */
     public static Consumer<WarMachine> clientTick = machine -> {};
 
     // Client animation
-    public final WarGait gait = new WarGait();
+    public final WarAnim anim = new WarAnim();
     public boolean sawFall, sawImpact;
+    private int clientAge = -1, actionClock, seenAction, seenStarted = Integer.MIN_VALUE;
 
     public WarMachine(EntityType<? extends WarMachine> type, Level level) {
         super(type, level);
@@ -95,6 +99,7 @@ public class WarMachine extends PathfinderMob {
         builder.define(ACTION, WarSpec.NONE);
         builder.define(STARTED, 0);
         builder.define(AIM, new Vector3f(0, 2, 8));
+        builder.define(FIRING, false);
     }
 
     @Override
@@ -114,8 +119,9 @@ public class WarMachine extends PathfinderMob {
         noPhysics = true;
     }
 
-    /** Ticks since the beacon went off. */
+    /** Ticks since the beacon went off. The client counts for itself, so clock corrections cannot stutter it. */
     public int age() {
+        if (level().isClientSide && clientAge >= 0) return clientAge;
         return (int) level().getGameTime() - entityData.get(LAUNCH);
     }
 
@@ -123,9 +129,27 @@ public class WarMachine extends PathfinderMob {
     public boolean arriving() { return age() < WarSpec.READY; }
     public int action() { return entityData.get(ACTION); }
     public Vector3f aim() { return entityData.get(AIM); }
+    /** Whether the flamethrower is actually alight: only while it faces something in reach. */
+    public boolean firing() { return entityData.get(FIRING); }
 
     public float actionAge(float partial) {
+        if (level().isClientSide) return actionClock + partial;
         return (int) level().getGameTime() - entityData.get(STARTED) + partial;
+    }
+
+    private void clientClocks() {
+        int real = (int) level().getGameTime() - entityData.get(LAUNCH);
+        clientAge = clientAge < 0 || Math.abs(real - clientAge - 1) > 30 ? Math.max(0, real) : clientAge + 1;
+        int moved = entityData.get(STARTED) - seenStarted;
+        if (action() == seenAction && moved >= 0 && moved <= 10) {
+            // While it holds a shot the start slides along; the animation stays put instead of jumping.
+            seenStarted += moved;
+            actionClock = Math.max(0, actionClock + 1 - moved);
+        } else {
+            seenStarted = entityData.get(STARTED);
+            seenAction = action();
+            actionClock = Math.max(0, (int) level().getGameTime() - seenStarted);
+        }
     }
 
     /** The angle up to what is being attacked, seen from the guns. */
@@ -147,6 +171,7 @@ public class WarMachine extends PathfinderMob {
     @Override
     public void tick() {
         super.tick();
+        if (level().isClientSide) clientClocks();
         int age = age();
         boolean coming = age < WarSpec.LANDED;
         if (coming) {
@@ -160,7 +185,11 @@ public class WarMachine extends PathfinderMob {
             setPos(getX(), ground(), getZ());
         }
         if (level().isClientSide) {
-            gait.update(getX(), getY(), getZ(), yBodyRot, getX() - xo, getZ() - zo, this::floor);
+            double yaw = Math.toRadians(yBodyRot), sin = Math.sin(yaw), cos = Math.cos(yaw);
+            anim.tick((float) Math.hypot(getX() - xo, getZ() - zo), Mth.wrapDegrees(yBodyRot - yBodyRotO),
+                    Mth.wrapDegrees(yHeadRot - yBodyRot), age - WarSpec.LANDED, action(), actionClock, elevation(),
+                    tickCount, (x, z) -> (float) ((floor(getX() + (x * cos - z * sin) / 16.0,
+                            getZ() + (x * sin + z * cos) / 16.0, getY()) - getY()) * 16));
             clientTick.accept(this);
             return;
         }
@@ -171,6 +200,19 @@ public class WarMachine extends PathfinderMob {
                     (WarSpec.COUNTDOWN - age + 19) / 20), true);
         }
         if (!struck && !coming) land(level);
+        if (struck && !greeted && age >= WarSpec.LANDED + 12) {
+            greeted = true;
+            voice(level, TurretMod.WAR_VO_ONLINE.get());
+            spoke[WarSpec.VO_LINES] = level.getGameTime();
+        }
+    }
+
+    private void voice(ServerLevel level, SoundEvent line) {
+        level.playSound(null, getX(), getY() + 4, getZ(), line, SoundSource.VOICE, 4F, 1F);
+    }
+
+    private void say(ServerLevel level, int which, SoundEvent line) {
+        if (WarSpec.speak(which, level.getGameTime(), spoke)) voice(level, line);
     }
 
     /** The shockwave of its arrival: hurts and throws hostile mobs. Blocks, players and friends are left alone. */
@@ -180,7 +222,7 @@ public class WarMachine extends PathfinderMob {
         for (Mob mob : around(WarSpec.LANDING_RADIUS)) {
             float near = (float) (1 - distanceTo(mob) / (WarSpec.LANDING_RADIUS * 1.5));
             strike(mob, damageSources().mobAttack(this), WarSpec.LANDING_DAMAGE * Math.max(0.3F, near));
-            shove(mob, 2.4F * near, 0.45F * near);
+            shove(mob, 3F * near, 0.7F * near);
         }
         dust(level, getX(), getY(), getZ(), 4.0, 140);
     }
@@ -209,6 +251,7 @@ public class WarMachine extends PathfinderMob {
         if (tickCount % 20 == 0) {
             drawAggro(level);
             if (target == null && getHealth() < getMaxHealth() && hurtTime == 0) heal(4F);
+            if (warned && getHealth() > getMaxHealth() * 0.8F) warned = false;
         }
 
         if (action() != WarSpec.NONE) {
@@ -227,7 +270,9 @@ public class WarMachine extends PathfinderMob {
         int next = sees || !close.isEmpty()
                 ? WarSpec.choose(cooldowns, distance, nearest, close.size(), target.getMaxHealth()) : WarSpec.NONE;
         if (next != WarSpec.NONE) {
-            if (face(target.position())) begin(level, next);
+            // The stomp hits all round; everything else waits until the body has come round to the target.
+            float within = next == WarSpec.PUNCH ? WarSpec.AIM_MELEE : WarSpec.AIM_RANGED;
+            if (next == WarSpec.STOMP || face(target.position(), within)) begin(level, next);
         } else if (!sees || distance > WarSpec.FLAME_RANGE - 3) {
             if (tickCount % 10 == 0) getNavigation().moveTo(target, 1.0);
         } else {
@@ -236,12 +281,25 @@ public class WarMachine extends PathfinderMob {
     }
 
     /** Turns the whole body towards a point when standing; true once near enough to start. */
-    private boolean face(Vec3 at) {
-        float wanted = (float) (Mth.atan2(at.z - getZ(), at.x - getX()) * Mth.RAD_TO_DEG) - 90F;
-        if (Math.abs(Mth.wrapDegrees(wanted - yBodyRot)) <= 20F) return true;
+    private boolean face(Vec3 at, float within) {
+        float wanted = yawTo(at);
+        if (Math.abs(Mth.wrapDegrees(wanted - yBodyRot)) <= within) return true;
         getNavigation().stop();
         turnTowards(wanted, 9F);
         return false;
+    }
+
+    private float yawTo(Vec3 at) {
+        return (float) (Mth.atan2(at.z - getZ(), at.x - getX()) * Mth.RAD_TO_DEG) - 90F;
+    }
+
+    /** Whether there is a living target in view, with the body turned to it and the guns able to reach its height. */
+    private boolean onTarget(float within) {
+        if (target == null || !target.isAlive() || !sees(target)) return false;
+        Vec3 at = target.getBoundingBox().getCenter().subtract(position());
+        double flat = Math.max(1, Math.hypot(at.x, at.z));
+        double pitch = Math.toDegrees(Math.atan2(at.y - 4.5, flat));
+        return pitch > -40 && pitch < 35 && Math.abs(Mth.wrapDegrees(yawTo(target.position()) - yBodyRot)) <= within;
     }
 
     private void turnTowards(float yaw, float step) {
@@ -254,10 +312,13 @@ public class WarMachine extends PathfinderMob {
         cooldowns[action] = WarSpec.cooldown(action); // counted from the start of the ability
         entityData.set(ACTION, action);
         entityData.set(STARTED, (int) level.getGameTime());
+        held = 0;
         aimAt(target);
         SoundEvent sound = action == WarSpec.RAIL ? TurretMod.WAR_RAIL_CHARGE.get()
                 : action == WarSpec.PUNCH ? TurretMod.WAR_PUNCH.get() : null;
-        if (sound != null) level.playSound(null, getX(), getY() + 3, getZ(), sound, SoundSource.BLOCKS, 3F, 1F);
+        if (sound != null) level.playSound(null, getX(), getY() + 3, getZ(), sound, SoundSource.BLOCKS, 4F, 1F);
+        if (action == WarSpec.PUNCH) say(level, WarSpec.VO_PUNCH, TurretMod.WAR_VO_PUNCH.get());
+        else if (action == WarSpec.STOMP) say(level, WarSpec.VO_STOMP, TurretMod.WAR_VO_STOMP.get());
     }
 
     private void aimAt(Mob mob) {
@@ -269,25 +330,29 @@ public class WarMachine extends PathfinderMob {
     private void perform(ServerLevel level) {
         int action = action(), t = (int) actionAge(0F);
         if (t >= WarSpec.duration(action)) {
-            entityData.set(ACTION, WarSpec.NONE);
+            finish();
             return;
         }
         // Follows the target until the blow is committed.
-        boolean committed = action == WarSpec.PUNCH && t >= 17 || action == WarSpec.STOMP
-                || action == WarSpec.RAIL && t > WarSpec.RAIL_FIRE;
+        boolean committed = action == WarSpec.PUNCH && t >= 17 || action == WarSpec.STOMP;
         if (!committed && target != null) {
             aimAt(target);
-            turnTowards((float) (Mth.atan2(target.getZ() - getZ(), target.getX() - getX()) * Mth.RAD_TO_DEG) - 90F,
-                    action == WarSpec.RAIL ? 5F : 8F);
+            turnTowards(yawTo(target.position()), action == WarSpec.RAIL ? 6F : 8F);
         } else {
             yHeadRot = yBodyRot = getYRot();
         }
         if (action == WarSpec.FLAME) {
             if (target != null && distanceTo(target) > 6) getNavigation().moveTo(target, 0.6);
             else getNavigation().stop();
-            if (t >= WarSpec.FLAME_FROM && t < WarSpec.duration(action) - 8) {
-                if (t % 16 == WarSpec.FLAME_FROM % 16) {
-                    level.playSound(null, getX(), getY() + 3, getZ(), TurretMod.WAR_FLAME.get(), SoundSource.BLOCKS, 2.5F, 1F);
+            boolean alight = t >= WarSpec.FLAME_FROM && t < WarSpec.duration(action) - 8
+                    && onTarget(WarSpec.AIM_FLAME) && distanceTo(target) <= WarSpec.FLAME_RANGE + 1;
+            boolean was = firing();
+            entityData.set(FIRING, alight);
+            if (alight) {
+                if (!was) say(level, WarSpec.VO_BURN, TurretMod.WAR_VO_BURN.get());
+                if (!was || t % 16 == 0) {
+                    level.playSound(null, getX(), getY() + 3, getZ(), TurretMod.WAR_FLAME.get(), SoundSource.BLOCKS,
+                            2.5F, 0.92F + random.nextFloat() * 0.16F);
                 }
                 if (t % WarSpec.FLAME_EVERY == 0) burn(level, t);
             }
@@ -297,13 +362,34 @@ public class WarMachine extends PathfinderMob {
         if (action == WarSpec.PUNCH && t == WarSpec.PUNCH_HIT) punch(level);
         else if (action == WarSpec.STOMP && t == WarSpec.STOMP_HIT) stomp(level);
         else if (action == WarSpec.ROCKETS) {
-            int i = t - WarSpec.ROCKET_FIRST;
-            if (i >= 0 && i % WarSpec.ROCKET_GAP == 0 && i / WarSpec.ROCKET_GAP < WarSpec.ROCKET_COUNT) {
-                rocket(level, t, i / WarSpec.ROCKET_GAP);
+            for (int i = 0; i < WarSpec.ROCKET_COUNT; i++) {
+                int at = WarSpec.ROCKET_FIRST + i * WarSpec.ROCKET_GAP;
+                if (t == at - 3 && !onTarget(WarSpec.AIM_RANGED)) hold(level, action, i == 0);
+                else if (t == at && onTarget(WarSpec.AIM_FIRE)) rocket(level, t, i);
             }
-        } else if (action == WarSpec.RAIL && t == WarSpec.RAIL_FIRE) {
-            railguns(level, t);
+        } else if (action == WarSpec.RAIL) {
+            for (int i = 0; i < 2; i++) {
+                int at = WarSpec.RAIL_FIRE + i * WarSpec.RAIL_GAP;
+                if (t == at - 4 && !onTarget(WarSpec.AIM_RANGED)) hold(level, action, i == 0);
+                else if (t == at && onTarget(WarSpec.AIM_FIRE)) railguns(level, t);
+            }
         }
+    }
+
+    private void finish() {
+        entityData.set(ACTION, WarSpec.NONE);
+        entityData.set(FIRING, false);
+    }
+
+    /** Freezes the animation just short of a shot while it turns, and gives up if it cannot get a line on anything. */
+    private void hold(ServerLevel level, int action, boolean nothingFired) {
+        if (target == null || !target.isAlive() || !sees(target)) target = findTarget();
+        if (++held <= WarSpec.HOLD_MOST && target != null) {
+            entityData.set(STARTED, entityData.get(STARTED) + 1);
+            return;
+        }
+        if (nothingFired) cooldowns[action] = 100; // not wasted
+        finish();
     }
 
     // ---------------- the five abilities ----------------
@@ -345,17 +431,23 @@ public class WarMachine extends PathfinderMob {
         for (Mob mob : around(WarSpec.PUNCH_REACH)) {
             Vec3 to = mob.position().subtract(position()).multiply(1, 0, 1);
             if (to.length() > 2 && to.normalize().dot(ahead) < 0.2) continue;
-            strike(mob, damageSources().mobAttack(this), WarSpec.PUNCH_DAMAGE);
-            shove(mob, WarSpec.PUNCH_KNOCKBACK, 0.55F);
+            strike(mob, damageSources().indirectMagic(this, this), WarSpec.PUNCH_DAMAGE); // armour is no help
+            // Sends them flying: set outright, so knockback resistance cannot shrug it off.
+            Vec3 away = to.lengthSqr() < 0.01 ? ahead : to.normalize();
+            mob.setDeltaMovement(away.x * WarSpec.PUNCH_KNOCKBACK, WarSpec.PUNCH_LIFT, away.z * WarSpec.PUNCH_KNOCKBACK);
+            mob.setOnGround(false);
+            mob.hasImpulse = true;
+            mob.hurtMarked = true;
             level.sendParticles(ParticleTypes.EXPLOSION, mob.getX(), mob.getY(0.6), mob.getZ(), 1, 0, 0, 0, 0);
         }
         Vec3 at = position().add(ahead.scale(3));
         dust(level, at.x, at.y, at.z, 2.0, 30);
     }
 
-    /** Slowness only: no damage and no knockback. */
+    /** Heavy damage and Slowness, but nothing is thrown. */
     private void stomp(ServerLevel level) {
         for (Mob mob : around(WarSpec.STOMP_RADIUS)) {
+            strike(mob, damageSources().indirectMagic(this, this), WarSpec.STOMP_DAMAGE);
             mob.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, WarSpec.SLOW_TICKS, WarSpec.SLOW_LEVEL), this);
         }
         level.playSound(null, getX(), getY(), getZ(), TurretMod.WAR_LAND.get(), SoundSource.BLOCKS, 3F, 1.35F);
@@ -371,7 +463,6 @@ public class WarMachine extends PathfinderMob {
     }
 
     private void rocket(ServerLevel level, int t, int index) {
-        if (target == null) target = findTarget();
         Vec3 from = world(WarRig.podMouth(pose(t), index % 2, index / 2));
         Vec3 to = target != null ? target.position().add(0, 0.4, 0) : aimPoint();
         if (target != null) {
@@ -388,26 +479,27 @@ public class WarMachine extends PathfinderMob {
         level.playSound(null, from.x, from.y, from.z, TurretMod.ROCKET_LAUNCH.get(), SoundSource.BLOCKS, 2F, 0.85F);
     }
 
-    /** Both guns at once, one shot each, meeting on the target. A wall stops them. */
+    /** One volley: a heavy slug from each gun. The burst is two volleys. */
     private void railguns(ServerLevel level, int t) {
         WarRig.Pose pose = pose(t - 1); // before the kick
-        Vec3 aim = aimPoint();
-        Vec3 end = aim;
         for (int side = 0; side < 2; side++) {
             Vec3 from = world(WarRig.railMuzzle(pose, side));
-            HitResult wall = level.clip(new ClipContext(from, aim, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
-            if (wall.getType() != HitResult.Type.MISS) {
-                end = wall.getLocation();
-                continue;
+            Vec3 to = aimPoint();
+            if (target != null) {
+                to = target.getBoundingBox().getCenter();
+                Vec3 motion = new Vec3(target.getX() - target.xo, 0, target.getZ() - target.zo);
+                to = to.add(motion.scale(from.distanceTo(to) / WarSpec.SLUG_SPEED));
             }
-            if (target != null && target.isAlive()) {
-                strike(target, damageSources().mobAttack(this), WarSpec.RAIL_DAMAGE);
-                target.setRemainingFireTicks(60);
-            }
+            // Carries on a little past the mark, so a near miss still hits something behind.
+            Vec3 end = to.add(to.subtract(from).normalize().scale(3));
+            ArtilleryShell slug = new ArtilleryShell(TurretMod.ARTILLERY_SHELL_ENTITY.get(), level);
+            slug.setKind(ArtilleryShell.SLUG);
+            slug.launch(from, end, 0, Math.max(2, (int) Math.ceil(from.distanceTo(end) / WarSpec.SLUG_SPEED)),
+                    WarSpec.RAIL_DAMAGE, TargetMode.HOSTILE.bit() | TargetMode.NEUTRAL.bit());
+            level.addFreshEntity(slug);
         }
-        Vec3 offset = end.subtract(position());
-        entityData.set(AIM, new Vector3f((float) offset.x, (float) offset.y, (float) offset.z));
-        level.playSound(null, getX(), getY() + 5, getZ(), TurretMod.WAR_RAIL_FIRE.get(), SoundSource.BLOCKS, 6F, 1F);
+        level.playSound(null, getX(), getY() + 5, getZ(), TurretMod.WAR_RAIL_FIRE.get(), SoundSource.BLOCKS, 6F,
+                t == WarSpec.RAIL_FIRE ? 1F : 1.08F);
     }
 
     // ---------------- shared ----------------
@@ -479,7 +571,14 @@ public class WarMachine extends PathfinderMob {
     public boolean hurt(DamageSource source, float amount) {
         if (source.getEntity() instanceof Player player && !player.isCreative()) return false;
         if (source.getEntity() == this || age() < WarSpec.LANDED && source.getEntity() != null) return false;
-        return super.hurt(source, amount);
+        boolean taken = super.hurt(source, amount);
+        if (taken && level() instanceof ServerLevel level && isAlive()) {
+            if (!warned && getHealth() <= getMaxHealth() * 0.5F) {
+                warned = true;
+                say(level, WarSpec.VO_HURT, TurretMod.WAR_VO_HIT.get());
+            }
+        }
+        return taken;
     }
 
     @Override
@@ -543,6 +642,8 @@ public class WarMachine extends PathfinderMob {
         tag.putInt("Launch", entityData.get(LAUNCH));
         tag.putFloat("Ground", ground());
         tag.putBoolean("Struck", struck);
+        tag.putBoolean("Greeted", greeted);
+        tag.putBoolean("Warned", warned);
         tag.putIntArray("Cooldowns", cooldowns);
         if (home != null) tag.putLong("Home", home.asLong());
         if (caller != null) tag.putUUID("Caller", caller);
@@ -554,6 +655,8 @@ public class WarMachine extends PathfinderMob {
         entityData.set(LAUNCH, tag.getInt("Launch"));
         entityData.set(GROUND, tag.getFloat("Ground"));
         struck = tag.getBoolean("Struck");
+        greeted = tag.getBoolean("Greeted");
+        warned = tag.getBoolean("Warned");
         int[] saved = tag.getIntArray("Cooldowns");
         System.arraycopy(saved, 0, cooldowns, 0, Math.min(saved.length, cooldowns.length));
         if (tag.contains("Home")) home = BlockPos.of(tag.getLong("Home"));

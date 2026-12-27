@@ -649,5 +649,67 @@
     "attenuation_distance": 48
    }
   ]
+ },
+ "war_vo_coords": {
+  "subtitle": "subtitles.turretmod.war_vo_coords",
+  "sounds": [
+   {
+    "name": "turretmod:war_vo_coords",
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "war_vo_online": {
+  "subtitle": "subtitles.turretmod.war_vo_online",
+  "sounds": [
+   {
+    "name": "turretmod:war_vo_online",
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "war_vo_punch": {
+  "subtitle": "subtitles.turretmod.war_vo_punch",
+  "sounds": [
+   {
+    "name": "turretmod:war_vo_punch",
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "war_vo_stomp": {
+  "subtitle": "subtitles.turretmod.war_vo_stomp",
+  "sounds": [
+   {
+    "name": "turretmod:war_vo_stomp",
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "war_vo_burn": {
+  "subtitle": "subtitles.turretmod.war_vo_burn",
+  "sounds": [
+   {
+    "name": "turretmod:war_vo_burn1",
+    "attenuation_distance": 24
+   },
+   {
+    "name": "turretmod:war_vo_burn2",
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "war_vo_hit": {
+  "subtitle": "subtitles.turretmod.war_vo_hit",
+  "sounds": [
+   {
+    "name": "turretmod:war_vo_hit1",
+    "attenuation_distance": 24
+   },
+   {
+    "name": "turretmod:war_vo_hit2",
+    "attenuation_distance": 24
+   }
+  ]
  }
 }

@@ -6,7 +6,7 @@ public final class WarSpec {
     public static final int COUNTDOWN = 100, FALL = 30, SETTLE = 40;
     public static final int LANDED = COUNTDOWN + FALL, READY = LANDED + SETTLE;
     public static final float DROP = 60F;
-    public static final float LANDING_DAMAGE = 20F, LANDING_RADIUS = 9F;
+    public static final float LANDING_DAMAGE = 40F, LANDING_RADIUS = 9F;
 
     public static final float HEALTH = 800F;
 
@@ -15,19 +15,39 @@ public final class WarSpec {
     private static final int[] DURATION = {0, 80, 52, 44, 48, 80};
     private static final int[] COOLDOWN = {0, 180, 600, 400, 900, 1200};
 
-    public static final float FLAME_RANGE = 10F, FLAME_CONE = 0.9F, FLAME_DAMAGE = 4F;
+    public static final float FLAME_RANGE = 10F, FLAME_CONE = 0.9F, FLAME_DAMAGE = 9F;
     public static final int FLAME_EVERY = 5, FLAME_FROM = 8;
-    public static final float PUNCH_REACH = 5F, PUNCH_DAMAGE = 20F, PUNCH_KNOCKBACK = 3F;
+    public static final float PUNCH_REACH = 5F, PUNCH_DAMAGE = 70F, PUNCH_KNOCKBACK = 4.2F, PUNCH_LIFT = 1.25F;
     public static final int PUNCH_HIT = 21;
-    public static final float STOMP_RADIUS = 8F;
+    public static final float STOMP_RADIUS = 9F, STOMP_DAMAGE = 45F;
     public static final int STOMP_HIT = 17, SLOW_TICKS = 120, SLOW_LEVEL = 3;
-    public static final float ROCKET_DAMAGE = 25F, ROCKET_MIN = 6F, ROCKET_RANGE = 40F;
+    public static final float ROCKET_DAMAGE = 40F, ROCKET_MIN = 6F, ROCKET_RANGE = 40F;
     public static final int ROCKET_COUNT = 4, ROCKET_FIRST = 10, ROCKET_GAP = 6;
     public static final float RAIL_DAMAGE = 100F, RAIL_RANGE = 48F, RAIL_MIN = 7F;
     public static final float RAIL_WORTH = 20F; // does not spend the railguns on anything weaker
-    public static final int RAIL_FIRE = 44;
+    public static final int RAIL_FIRE = 38, RAIL_GAP = 10;
+    public static final float SLUG_SPEED = 3.5F;
+
+    // voice lines: no line starts over another, and each waits its own time before it is heard again
+    public static final int VO_PUNCH = 0, VO_STOMP = 1, VO_BURN = 2, VO_HURT = 3, VO_LINES = 4;
+    private static final int[] VO_GAP = {500, 500, 700, 0};
+    public static final int VO_APART = 50;
+
+    // aiming: a shot is only let off when the body is turned this close to the target (degrees)
+    public static final float AIM_RANGED = 8F, AIM_FIRE = 18F, AIM_FLAME = 16F, AIM_MELEE = 22F;
+    public static final int HOLD_MOST = 50;
 
     private WarSpec() {}
+
+    /** Whether a line may be spoken now; if so it is noted down. last holds a time per line, then the last of any. */
+    public static boolean speak(int line, long now, long[] last) {
+        boolean urgent = line == VO_HURT;
+        if (!urgent && last[VO_LINES] != 0 && now - last[VO_LINES] < VO_APART) return false;
+        if (last[line] != 0 && now - last[line] < VO_GAP[line]) return false;
+        last[line] = now;
+        last[VO_LINES] = now;
+        return true;
+    }
 
     public static int duration(int action) {
         return DURATION[action];

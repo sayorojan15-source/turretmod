@@ -188,6 +188,12 @@ public class TurretMod {
     public static final DeferredHolder<SoundEvent, SoundEvent> WAR_FLAME = sound("war_flame");
     public static final DeferredHolder<SoundEvent, SoundEvent> WAR_RAIL_CHARGE = sound("war_rail_charge");
     public static final DeferredHolder<SoundEvent, SoundEvent> WAR_RAIL_FIRE = sound("war_rail_fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WAR_VO_COORDS = sound("war_vo_coords");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WAR_VO_ONLINE = sound("war_vo_online");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WAR_VO_PUNCH = sound("war_vo_punch");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WAR_VO_STOMP = sound("war_vo_stomp");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WAR_VO_BURN = sound("war_vo_burn");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WAR_VO_HIT = sound("war_vo_hit");
 
     // Boulder silo
     public static final DeferredBlock<SiloBlock> SILO = BLOCKS.registerBlock("boulder_silo", SiloBlock::new,

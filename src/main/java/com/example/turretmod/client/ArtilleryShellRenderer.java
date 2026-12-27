@@ -33,6 +33,16 @@ public class ArtilleryShellRenderer extends EntityRenderer<ArtilleryShell> {
             super.render(shell, yaw, partial, pose, buffers, light);
             return;
         }
+        if (shell.kind() == ArtilleryShell.SLUG) { // a long white-hot bolt of metal with a blue wake
+            pose.pushPose();
+            pose.mulPose(Axis.YP.rotationDegrees((float) (Mth.atan2(d.x, d.z) * Mth.RAD_TO_DEG)));
+            pose.mulPose(Axis.XP.rotationDegrees((float) (-Mth.atan2(d.y, d.horizontalDistance()) * Mth.RAD_TO_DEG)));
+            WarRenderer.slug(pose, buffers);
+            Effects.sprite(pose, buffers, entityRenderDispatcher.cameraOrientation(), 0, 0, 0, 22F, shell.tickCount * 40F, 0, 2, 255);
+            pose.popPose();
+            super.render(shell, yaw, partial, pose, buffers, light);
+            return;
+        }
         if (shell.kind() == ArtilleryShell.BOULDER) { // a tumbling rock
             float spin = (shell.tickCount + partial) * 17F;
             pose.pushPose();

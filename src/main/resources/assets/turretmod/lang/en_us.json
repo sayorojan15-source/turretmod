@@ -229,5 +229,11 @@
  "entity.turretmod.war_machine": "War Machine X",
  "entity.turretmod.war_flare": "War Machine X Beacon",
  "message.turretmod.war_countdown": "War Machine X arrives in %s",
- "message.turretmod.war_blocked": "War Machine X needs open sky and a clear space 3 wide and 7 high"
+ "message.turretmod.war_blocked": "War Machine X needs open sky and a clear space 3 wide and 7 high",
+ "subtitles.turretmod.war_vo_coords": "War Machine X: \"I have your coordinates\"",
+ "subtitles.turretmod.war_vo_online": "War Machine X: \"War Machine online\"",
+ "subtitles.turretmod.war_vo_punch": "War Machine X: \"Come on, get some\"",
+ "subtitles.turretmod.war_vo_stomp": "War Machine X: \"Strength in numbers\"",
+ "subtitles.turretmod.war_vo_burn": "War Machine X: \"Burn, burn\"",
+ "subtitles.turretmod.war_vo_hit": "War Machine X: \"Taking hits, can't hold 'em off\""
 }

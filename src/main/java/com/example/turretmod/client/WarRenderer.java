@@ -1,7 +1,8 @@
 package com.example.turretmod.client;
 
 import com.example.turretmod.TurretMod;
-import com.example.turretmod.WarGait;
+import com.example.turretmod.WarAnim;
+import com.example.turretmod.WarFx;
 import com.example.turretmod.WarMachine;
 import com.example.turretmod.WarMesh;
 import com.example.turretmod.WarRig;
@@ -11,6 +12,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
@@ -24,8 +26,6 @@ import org.joml.Vector3f;
 public class WarRenderer extends EntityRenderer<WarMachine> {
     public static final ResourceLocation TEXTURE =
             ResourceLocation.fromNamespaceAndPath(TurretMod.MODID, "textures/entity/war_machine.png");
-    private static final int BEAM_TICKS = 14;
-
     public WarRenderer(EntityRendererProvider.Context context) {
         super(context);
         shadowRadius = 2F;
@@ -36,42 +36,10 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
         return TEXTURE;
     }
 
-    /** The pose this frame: the gait underneath, then the arrival or the ability on top. */
-    private static WarRig.Pose pose(WarMachine machine, float partial, float body) {
-        WarRig.Pose p = new WarRig.Pose();
-        float time = machine.tickCount + partial;
-        float since = machine.age() + partial - WarSpec.LANDED;
-        boolean dying = machine.deathTime > 0;
-
-        if (since >= 0) { // feet where the gait has planted them
-            double x = Mth.lerp(partial, machine.xo, machine.getX());
-            double y = Mth.lerp(partial, machine.yo, machine.getY());
-            double z = Mth.lerp(partial, machine.zo, machine.getZ());
-            float cos = Mth.cos(body * Mth.DEG_TO_RAD), sin = Mth.sin(body * Mth.DEG_TO_RAD);
-            float low = 0F;
-            int swinging = -1;
-            for (int i = 0; i < 2; i++) {
-                WarGait.Foot f = machine.gait.feet[i];
-                float dx = (float) (Mth.lerp(partial, f.oldX, f.x) - x), dz = (float) (Mth.lerp(partial, f.oldZ, f.z) - z);
-                p.ankle[i][0] = (dx * cos + dz * sin) * 16F;
-                p.ankle[i][2] = (-dx * sin + dz * cos) * 16F;
-                p.ankle[i][1] = (float) (Mth.lerp(partial, f.oldY, f.y) - y) * 16F + WarRig.ANKLE;
-                p.footYaw[i] = Mth.wrapDegrees(Mth.rotLerp(partial, f.oldYaw, f.yaw) - body);
-                if (f.stepping()) swinging = i;
-                else low = Math.min(low, p.ankle[i][1] - WarRig.ANKLE);
-            }
-            p.hip += Mth.clamp(low, -14F, 0F);
-            if (swinging >= 0) WarRig.walk(p, swinging, machine.gait.feet[swinging].phase(partial));
-        }
-        p.hip += Mth.sin(time * 0.07F) * 0.5F; // breathing
-        p.lean += Mth.sin(time * 0.045F) * 0.8F;
-
-        float head = Mth.rotLerp(partial, machine.yHeadRotO, machine.yHeadRot);
-        if (machine.action() == WarSpec.NONE) p.twist += Mth.clamp(Mth.wrapDegrees(head - body), -50F, 50F);
-        if (since < WarSpec.SETTLE) WarRig.arrive(p, since);
-        else WarRig.act(p, machine.action(), machine.actionAge(partial), machine.elevation());
-
-        if (dying) { // buckles at the knees and pitches forward
+    /** The pose this frame: between the last two the body worked out. */
+    private static WarRig.Pose pose(WarMachine machine, float partial) {
+        WarRig.Pose p = WarAnim.blend(machine.anim.old, machine.anim.now, partial, partial);
+        if (machine.deathTime > 0) { // buckles at the knees and pitches forward
             float slump = Math.min(1F, (machine.deathTime + partial) / 18F);
             p.hip = Mth.lerp(slump * slump, p.hip, 20F);
             p.lean += 40F * slump;
@@ -105,12 +73,20 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
     }
 
     @Override
+    public boolean shouldRender(WarMachine machine, Frustum frustum, double x, double y, double z) {
+        // While the beacon burns the machine is high overhead; the beacon must still draw when only the ground is in view.
+        return machine.age() < WarSpec.LANDED || super.shouldRender(machine, frustum, x, y, z);
+    }
+
+    @Override
     public void render(WarMachine machine, float entityYaw, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
-        if (machine.age() < WarSpec.COUNTDOWN) return; // not here yet
-        float body = Mth.rotLerp(partial, machine.yBodyRotO, machine.yBodyRot);
-        WarRig.Pose p = pose(machine, partial, body);
-        int overlay = LivingEntityRenderer.getOverlayCoords(machine, 0F);
         Quaternionf camera = entityRenderDispatcher.cameraOrientation();
+        int age = machine.age();
+        if (age < WarSpec.LANDED) beacon(machine, age + partial, partial, pose, buffers, camera, light);
+        if (age < WarSpec.COUNTDOWN) return; // not here yet
+        float body = Mth.rotLerp(partial, machine.yBodyRotO, machine.yBodyRot);
+        WarRig.Pose p = pose(machine, partial);
+        int overlay = LivingEntityRenderer.getOverlayCoords(machine, 0F);
 
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees(-body));
@@ -120,22 +96,146 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
         int action = machine.action();
         float t = machine.actionAge(partial);
         if (machine.deathTime == 0) {
-            if (machine.age() < WarSpec.LANDED) thrusters(machine, partial, pose, buffers);
-            if (action == WarSpec.FLAME && t >= WarSpec.FLAME_FROM && t < WarSpec.duration(action) - 8) {
+            if (age < WarSpec.LANDED) thrusters(machine, partial, pose, buffers);
+            if (action == WarSpec.FLAME && machine.firing()) {
                 flame(machine, p, body, partial, pose, buffers, camera);
             } else if (action == WarSpec.ROCKETS) {
                 for (int i = 0; i < WarSpec.ROCKET_COUNT; i++) {
                     float since = t - (WarSpec.ROCKET_FIRST + i * WarSpec.ROCKET_GAP);
-                    if (since < 0 || since >= 3) continue;
+                    if (since < 0 || since >= 4) continue;
                     float[] m = WarRig.podMouth(p, i % 2, i / 2);
-                    Effects.sprite(pose, buffers, camera, m[0], m[1], m[2] + 3F, 16F, i * 67F, 0, 2, 230);
+                    Effects.sprite(pose, buffers, camera, m[0], m[1], m[2] + 3F, 26F - since * 3F, i * 67F, 0, 2, 240);
+                    Effects.sprite(pose, buffers, camera, m[0], m[1], m[2] - 22F, 20F, i * 31F, 1, 2, 220); // back blast
                 }
             } else if (action == WarSpec.RAIL) {
-                rails(machine, p, body, t, pose, buffers, camera);
+                rails(machine, p, t, pose, buffers, camera);
+            } else if (action == WarSpec.PUNCH) {
+                float since = t - WarSpec.PUNCH_HIT;
+                swipe(machine, t, pose, buffers);
+                if (since >= 0 && since < 8) { // a burst at the knuckles and a ring of broken air
+                    float[] m = WarRig.apply(WarRig.forearm(p, 0), 0, -33F, 0);
+                    float left = 1F - since / 8F;
+                    Effects.sprite(pose, buffers, camera, m[0], m[1], m[2], 60F * left + 10F, since * 30F, 0, 2, (int) (255 * left));
+                    shockwave(pose, buffers, m[0] / 16F, m[1] / 16F, m[2] / 16F, 0.5F + since * 0.55F, left, true, 255, 235, 200);
+                }
+            } else if (action == WarSpec.STOMP) {
+                float since = t - WarSpec.STOMP_HIT;
+                WarFx.cracks(sink(buffers.getBuffer(RenderType.entityTranslucentEmissive(TEXTURE)), pose.last()), since,
+                        WarSpec.STOMP_RADIUS, WarSpec.duration(action) - WarSpec.STOMP_HIT, 31);
+                if (since >= 0 && since < 16) {
+                    float left = 1F - since / 16F;
+                    shockwave(pose, buffers, 0, 0.12F, 0, 1F + since * 0.55F, left, false, 255, 190, 90);
+                    shockwave(pose, buffers, 0, 0.2F, 0, 0.5F + since * 0.4F, left, false, 255, 245, 220);
+                }
             }
+        }
+        float landed = age + partial - WarSpec.LANDED;
+        if (landed >= 0 && landed < 70) {
+            WarFx.cracks(sink(buffers.getBuffer(RenderType.entityTranslucentEmissive(TEXTURE)), pose.last()), landed,
+                    WarSpec.LANDING_RADIUS, 70F, 77);
+        }
+        if (landed >= 0 && landed < 20) {
+            float left = 1F - landed / 20F;
+            shockwave(pose, buffers, 0, 0.15F, 0, 1F + landed * 0.7F, left, false, 160, 215, 255);
+            shockwave(pose, buffers, 0, 0.3F, 0, 0.5F + landed * 0.45F, left, false, 255, 255, 255);
         }
         pose.popPose();
         super.render(machine, entityYaw, partial, pose, buffers, light);
+    }
+
+    /** Passes the faces of a drawn effect on to the glowing layer. */
+    private static WarFx.Sink sink(VertexConsumer out, PoseStack.Pose p) {
+        return (q, rgb, a0, a1) -> {
+            for (int i = 0; i < 4; i++) {
+                vertex(out, p, q[i * 3], q[i * 3 + 1], q[i * 3 + 2], rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255,
+                        i < 2 ? a0 : a1);
+            }
+        };
+    }
+
+    /** The call-down: the canister, the marks and pillar round it, and a hologram of what is coming. */
+    private void beacon(WarMachine machine, float age, float partial, PoseStack pose, MultiBufferSource buffers,
+                        Quaternionf camera, int light) {
+        float drop = (float) (machine.ground() - Mth.lerp(partial, machine.yo, machine.getY()));
+        pose.pushPose();
+        pose.translate(0, drop, 0);
+        VertexConsumer solid = buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE));
+        part("beacon", WarRig.identity(), pose.last(), solid, light, OverlayTexture.NO_OVERLAY);
+        part("beaconhead", WarRig.turnY(age * (6F + age * 0.08F)), pose.last(), solid, 0xF000F0, OverlayTexture.NO_OVERLAY);
+
+        VertexConsumer out = buffers.getBuffer(RenderType.entityTranslucentEmissive(TEXTURE));
+        WarFx.beacon(sink(out, pose.last()), age);
+        glow(pose, buffers, camera, 0, 20F, 0, 22F + 12F * Mth.sin(age * 0.6F));
+
+        if (age < WarSpec.COUNTDOWN) { // a ghost of the machine, turning above the canister
+            float appear = Math.min(1F, age / 20F), flicker = 0.8F + 0.2F * Mth.sin(age * 2.7F);
+            hologram(buffers, pose, age * 3.5F, 2F, 0.38F * (0.6F + 0.4F * appear), (int) (140 * appear * flicker),
+                    age > WarSpec.COUNTDOWN - 25);
+        }
+        pose.popPose();
+    }
+
+    private void hologram(MultiBufferSource buffers, PoseStack pose, float turn, float height, float scale, int alpha,
+                          boolean hot) {
+        VertexConsumer out = buffers.getBuffer(RenderType.entityTranslucentEmissive(TEXTURE));
+        PoseStack.Pose last = pose.last();
+        float c = Mth.cos(turn * Mth.DEG_TO_RAD) * scale / 16F, s = Mth.sin(turn * Mth.DEG_TO_RAD) * scale / 16F;
+        int r = hot ? 255 : 70, g = hot ? 150 : 200, b = hot ? 60 : 255;
+        for (WarRig.Placed placed : WarRig.build(new WarRig.Pose())) {
+            float[] m = placed.m();
+            for (WarMesh.Quad q : WarMesh.part(placed.part())) {
+                for (int i = 0; i < 4; i++) {
+                    float[] v = WarRig.apply(m, q.p()[i * 3], q.p()[i * 3 + 1], q.p()[i * 3 + 2]);
+                    vertex(out, last, v[0] * c + v[2] * s, height + v[1] * scale / 16F, -v[0] * s + v[2] * c, r, g, b,
+                            alpha);
+                }
+            }
+        }
+    }
+
+    /** A flat expanding band, lying on the ground or standing to face forward. Sizes in blocks. */
+    private static void shockwave(PoseStack pose, MultiBufferSource buffers, float x, float y, float z, float radius,
+                                  float strength, boolean upright, int r, int g, int b) {
+        if (strength <= 0.02F) return;
+        VertexConsumer out = buffers.getBuffer(RenderType.entityTranslucentEmissive(TEXTURE));
+        PoseStack.Pose p = pose.last();
+        int alpha = (int) (220 * Math.min(1F, strength)), sides = 24;
+        float inner = radius * 0.82F;
+        for (int i = 0; i < sides; i++) {
+            float a = i * Mth.TWO_PI / sides, c = (i + 1) * Mth.TWO_PI / sides;
+            float[][] q = {{Mth.cos(a) * radius, Mth.sin(a) * radius}, {Mth.cos(c) * radius, Mth.sin(c) * radius},
+                    {Mth.cos(c) * inner, Mth.sin(c) * inner}, {Mth.cos(a) * inner, Mth.sin(a) * inner}};
+            for (int k = 0; k < 4; k++) {
+                vertex(out, p, x + q[k][0], upright ? y + q[k][1] : y, upright ? z : z + q[k][1], r, g, b,
+                        k < 2 ? alpha : alpha / 4);
+            }
+        }
+    }
+
+    /** The slug in flight, along +z: used by the shell renderer. */
+    static void slug(PoseStack pose, MultiBufferSource buffers) {
+        VertexConsumer out = buffers.getBuffer(RenderType.entityTranslucentEmissive(TEXTURE));
+        PoseStack.Pose p = pose.last();
+        ray(out, p, -9F, 9F, 0.14F, 40, 120, 255, 80);
+        ray(out, p, -3.6F, 3.6F, 0.34F, 40, 120, 255, 110);
+        ray(out, p, -2.2F, 2.8F, 0.18F, 120, 210, 255, 220);
+        ray(out, p, -0.9F, 1.6F, 0.09F, 255, 255, 255, 255);
+    }
+
+    /** Two crossed strips from z = from, running length blocks (the beacon pillar turns it upright). */
+    private static void ray(VertexConsumer out, PoseStack.Pose p, float from, float length, float half,
+                            int r, int g, int b, int a) {
+        boolean up = length > 20F;
+        float[][] quads = {{0, half, 0, 0, -half, 0, 0, -half, 1, 0, half, 1},
+                {half, 0, 0, -half, 0, 0, -half, 0, 1, half, 0, 1}};
+        for (int n = 0; n < 2; n++) {
+            float[] q = quads[n];
+            for (int i = 0; i < 4; i++) {
+                float x = q[i * 3], y = q[i * 3 + 1], along = from + q[i * 3 + 2] * length;
+                if (up) vertex(out, p, n == 0 ? 0 : x, along, n == 0 ? y : 0, r, g, b, a);
+                else vertex(out, p, x, y, along, r, g, b, a);
+            }
+        }
     }
 
     private static void thrusters(WarMachine machine, float partial, PoseStack pose, MultiBufferSource buffers) {
@@ -162,38 +262,81 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
         pose.mulPose(Axis.YP.rotationDegrees((float) (Mth.atan2(dx, dz) * Mth.RAD_TO_DEG)));
         pose.mulPose(Axis.XP.rotationDegrees((float) (-Mth.atan2(dy, Math.sqrt(dx * dx + dz * dz)) * Mth.RAD_TO_DEG)));
         float reach = WarSpec.FLAME_RANGE * 16F * grow;
-        for (int i = 0; i < 4; i++) {
-            float start = reach * i * 0.21F, wide = 10F + i * 11F;
+        for (int i = 0; i < 6; i++) {
+            float start = reach * i * 0.14F, wide = 14F + i * 12F;
             Effects.tongue(pose, buffers, 0, 0, start, reach * 0.4F, wide, time * (31F + i * 13F), 0);
         }
-        for (int i = 0; i < 14; i++) { // rolling puffs that travel down the stream
-            float at = Mth.frac(i / 14F + time * 0.09F);
-            float spread = at * 16F;
+        for (int i = 0; i < 30; i++) { // rolling puffs that travel down the stream
+            float at = Mth.frac(i / 30F + time * 0.09F);
+            float spread = at * 26F;
             Effects.sprite(pose, buffers, camera, (Effects.hash(i * 7) - 0.5F) * spread,
-                    (Effects.hash(i * 13) - 0.5F) * spread, at * reach, 7F + at * 34F, i * 51F + time * 9F,
+                    (Effects.hash(i * 13) - 0.5F) * spread, at * reach, 10F + at * 46F, i * 51F + time * 9F,
                     i & 1, 2, (int) (235 * (1F - at * 0.6F)));
         }
-        Effects.sprite(pose, buffers, camera, 0, 0, 2F, 14F, time * 40F, 0, 2, 255);
+        Effects.sprite(pose, buffers, camera, 0, 0, 2F, 18F + Mth.sin(time * 3F) * 4F, time * 40F, 0, 2, 255);
+        for (int i = 0; i < 3; i++) { // white-hot core
+            Effects.tongue(pose, buffers, 0, 0, reach * i * 0.1F, reach * 0.22F, 7F + i * 5F, time * (71F + i * 17F), 0);
+        }
+        for (int i = 0; i < 16; i++) { // embers thrown clear of the stream
+            float at = Mth.frac(i / 16F + time * 0.05F);
+            Effects.sprite(pose, buffers, camera, (Effects.hash(i * 29) - 0.5F) * at * 70F,
+                    (Effects.hash(i * 31) - 0.3F) * at * 60F, at * reach, 4F + (1F - at) * 3F, i * 97F + time * 20F,
+                    0, 2, (int) (255 * (1F - at)));
+        }
         pose.popPose();
     }
 
-    private static void rails(WarMachine machine, WarRig.Pose p, float body, float t, PoseStack pose,
-                              MultiBufferSource buffers, Quaternionf camera) {
+    /** Light building between the rails, then a flash and a gas ring from each muzzle for both volleys. */
+    private static void rails(WarMachine machine, WarRig.Pose p, float t, PoseStack pose, MultiBufferSource buffers,
+                              Quaternionf camera) {
         float time = machine.tickCount + t;
-        float since = t - WarSpec.RAIL_FIRE;
+        float first = t - WarSpec.RAIL_FIRE, since = first >= WarSpec.RAIL_GAP ? first - WarSpec.RAIL_GAP : first;
+        WarFx.Sink bolts = sink(buffers.getBuffer(RenderType.entityTranslucentEmissive(TEXTURE)), pose.last());
         for (int side = 0; side < 2; side++) {
             float[] m = WarRig.railMuzzle(p, side);
-            if (since < 0 && t > 6) { // blue light gathering between the rails
-                float charge = (t - 6F) / (WarSpec.RAIL_FIRE - 6F);
-                float size = 5F + 20F * charge + Mth.sin(time * 2F) * 2F * charge;
-                glow(pose, buffers, camera, m[0], m[1], m[2], size);
-            } else if (since >= 0 && since < BEAM_TICKS) {
-                float left = 1F - since / BEAM_TICKS;
-                Vector3f to = local(machine.aim(), body);
-                beam(pose, buffers, m, new float[]{to.x, to.y, to.z}, left);
-                glow(pose, buffers, camera, m[0], m[1], m[2], 46F * left);
-                glow(pose, buffers, camera, to.x, to.y, to.z, 56F * left);
+            if (first < 0 && t > 14) { // lightning running down the barrel and across to its twin
+                float[] breech = WarRig.apply(WarRig.rail(p, side), 0, 2F, 18F);
+                WarFx.bolt(bolts, blocks(breech), blocks(m), time, side * 50, 0.45F, 0.03F, WarFx.PALE, 230);
+                if (side == 0) {
+                    WarFx.bolt(bolts, blocks(m), blocks(WarRig.railMuzzle(p, 1)), time, 211, 0.6F, 0.025F, WarFx.BLUE, 200);
+                }
             }
+            if (first < 0 && t > 6) {
+                float charge = (t - 6F) / (WarSpec.RAIL_FIRE - 6F);
+                glow(pose, buffers, camera, m[0], m[1], m[2] + 2F, 4F + 22F * charge + Mth.sin(time * 2F) * 3F * charge);
+            } else if (since >= 0 && since < 7) {
+                float left = 1F - since / 7F;
+                Effects.tongue(pose, buffers, m[0], m[1], m[2], 70F * left + 14F, 30F * left, time * 47F, 1);
+                Effects.sprite(pose, buffers, camera, m[0], m[1], m[2] + 4F, 46F * left, time * 29F, 0, 2, (int) (255 * left));
+                glow(pose, buffers, camera, m[0], m[1], m[2] + 4F, 60F * left);
+                shockwave(pose, buffers, m[0] / 16F, m[1] / 16F, (m[2] + 6F) / 16F, 0.3F + since * 0.3F, left, true, 170, 220, 255);
+            }
+        }
+    }
+
+    private static float[] blocks(float[] pixels) {
+        return new float[]{pixels[0] / 16F, pixels[1] / 16F, pixels[2] / 16F};
+    }
+
+    /** A bright ribbon following the fist through the swing. */
+    private static void swipe(WarMachine machine, float t, PoseStack pose, MultiBufferSource buffers) {
+        if (t < WarSpec.PUNCH_HIT - 3 || t > WarSpec.PUNCH_HIT + 5) return;
+        WarFx.Sink out = sink(buffers.getBuffer(RenderType.entityTranslucentEmissive(TEXTURE)), pose.last());
+        float fade = 1F - Math.max(0F, t - WarSpec.PUNCH_HIT) / 5F;
+        float[] knuckle = null, wrist = null;
+        for (int i = 0; i <= 10; i++) {
+            float at = Math.max(WarSpec.PUNCH_HIT - 5F, t - i * 0.6F);
+            WarRig.Pose p = new WarRig.Pose();
+            WarRig.act(p, WarSpec.PUNCH, at, machine.elevation());
+            float[] k = blocks(WarRig.apply(WarRig.forearm(p, 0), 0, -35F, 0));
+            float[] w = blocks(WarRig.apply(WarRig.forearm(p, 0), 0, -16F, 0));
+            if (knuckle != null) {
+                int alpha = (int) (200 * fade * (1F - i / 11F));
+                out.quad(new float[]{knuckle[0], knuckle[1], knuckle[2], wrist[0], wrist[1], wrist[2],
+                        w[0], w[1], w[2], k[0], k[1], k[2]}, WarFx.GOLD, alpha, alpha);
+            }
+            knuckle = k;
+            wrist = w;
         }
     }
 
@@ -222,30 +365,6 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
     private static void square(VertexConsumer out, PoseStack.Pose p, float h, int r, int g, int b, int a) {
         float[][] corners = {{-h, h}, {-h, -h}, {h, -h}, {h, h}};
         for (float[] c : corners) vertex(out, p, c[0], c[1], 0, r, g, b, a);
-    }
-
-    /** A white core in a blue sheath, as two crossed strips. */
-    private static void beam(PoseStack pose, MultiBufferSource buffers, float[] from, float[] to, float left) {
-        float dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2];
-        float length = Mth.sqrt(dx * dx + dy * dy + dz * dz) / 16F;
-        if (length < 0.3F) return;
-        pose.pushPose();
-        pose.translate(from[0] / 16F, from[1] / 16F, from[2] / 16F);
-        pose.mulPose(Axis.YP.rotationDegrees((float) (Mth.atan2(dx, dz) * Mth.RAD_TO_DEG)));
-        pose.mulPose(Axis.XP.rotationDegrees((float) (-Mth.atan2(dy, Math.sqrt(dx * dx + dz * dz)) * Mth.RAD_TO_DEG)));
-        VertexConsumer out = buffers.getBuffer(RenderType.entityTranslucentEmissive(TEXTURE));
-        ray(out, pose.last(), length, 0.5F * left, 30, 90, 255, (int) (140 * left));
-        ray(out, pose.last(), length, 0.24F * left, 80, 180, 255, (int) (230 * left));
-        ray(out, pose.last(), length, 0.09F * left, 240, 252, 255, 255);
-        pose.popPose();
-    }
-
-    private static void ray(VertexConsumer out, PoseStack.Pose p, float length, float half, int r, int g, int b, int a) {
-        float[][] quads = {{0, half, 0, 0, -half, 0, 0, -half, length, 0, half, length},
-                {half, 0, 0, -half, 0, 0, -half, 0, length, half, 0, length}};
-        for (float[] q : quads) {
-            for (int i = 0; i < 4; i++) vertex(out, p, q[i * 3], q[i * 3 + 1], q[i * 3 + 2], r, g, b, a);
-        }
     }
 
     /** Samples the middle of the plain white tile, so the vertex colour is the colour seen. */

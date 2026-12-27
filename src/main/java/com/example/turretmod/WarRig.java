@@ -9,11 +9,13 @@ import java.util.List;
  * No Minecraft types, so the server can use it for muzzle positions and it can be previewed outside the game.
  */
 public final class WarRig {
-    public static final float HIP_X = 13F, HIP_Y = 48F, ANKLE = 7F, THIGH = 23F, SHIN = 23F, STANCE_X = 15.5F;
+    public static final float HIP_X = 14F, HIP_Y = 48F, ANKLE = 7F, THIGH = 23F, SHIN = 23F, STANCE_X = 24F;
     public static final float WAIST_Y = 50F;
-    public static final float SHOULDER_X = 25F, SHOULDER_Y = 68F, UPPER_ARM = 17F, NOZZLE = 30F;
-    public static final float RAIL_X = 10.5F, RAIL_Y = 87F, RAIL_Z = -4F, RAIL_MUZZLE = 42F;
-    public static final float POD_X = 27F, POD_Y = 84F, POD_Z = -6F;
+    public static final float SHOULDER_X = 28F, SHOULDER_Y = 69F, UPPER_ARM = 17F, NOZZLE = 39F;
+    public static final float RAIL_X = 11F, RAIL_Y = 89F, RAIL_Z = -17F, RAIL_MUZZLE = 59F;
+    /** The guns ride raised at this angle and fold down level to fire. */
+    public static final float RAIL_REST = 45F;
+    public static final float POD_X = 28F, POD_Y = 85F, POD_Z = -2F;
 
     public static final class Pose {
         public float hip = HIP_Y, sway, roll, hipTwist;
@@ -21,7 +23,7 @@ public final class WarRig {
         public final float[] footYaw = new float[2];
         public float twist, lean = 7F;                  // the whole upper body
         public final float[] swing = {4F, 6F}, elbow = {18F, 22F}, out = {9F, 9F};
-        public float railPitch, railKick, podPitch;
+        public float railPitch = RAIL_REST, railKick, podPitch;
     }
 
     public record Placed(String part, float[] m) {}
@@ -110,7 +112,7 @@ public final class WarRig {
     }
 
     public static float[] podMouth(Pose p, int side, int tube) {
-        return apply(pod(p, side), tube == 0 ? -3.5F : 3.5F, 0, 9F);
+        return apply(pod(p, side), tube == 0 ? -3.8F : 3.8F, 0, 9F);
     }
 
     /** Knee for a hip and ankle given as (forward, up); it bends forwards. */
@@ -193,8 +195,8 @@ public final class WarRig {
     private static final float[][] LANDING = {
             key(-1,   2,  2,   0,  0,  0,    -4, -8,  12,   10,  6, 18,   -1,  9,  6,    1,  7, -2),
             key(3,  -21, 30,   4,  0,  0,     6, -4,  42,   60, 30, 55,   -8,  0,  6,    8,  0, -5),
-            key(8,  -18, 28,   2,  0,  0,     8,  0,  34,    4, -6, 16,   -8,  0,  6,    8,  0, -5),
-            key(21, -19, 29,  -2,  0,  0,     8,  0,  34,    4, -6, 16,   -8,  0,  6,    8,  0, -5),
+            key(8,  -18, 28,   2,  0,  0,     8,  0,  34,    22, 32, 17,  -8,  0,  6,    8,  0, -5),
+            key(21, -19, 29,  -2,  0,  0,     8,  0,  34,    22, 32, 17,  -8,  0,  6,    8,  0, -5),
             key(29,  -8,  8,  14,  0,  4,    -2,  6,  16,   36, 62,  8,   -7,  0,  4,    7,  0, -4),
             key(34,  -6,  6,  10,  0,  2,    -2,  6,  12,   34, 58,  8,   -6,  0,  3,    6,  0, -3),
             key(40,   0,  0,   0,  0,  0,     0,  0,   0,    0,  0,  0,    0,  0,  0,    0,  0,  0)};
@@ -212,11 +214,11 @@ public final class WarRig {
     /** A wide right hook: wind back with the whole body, swing right across, hold, come back. */
     private static final float[][] PUNCHING = {
             key(0,    0,  0,   0,  0,  0,     0,  0,   0,    0,  0,  0,    0,  0,  0,    0,  0,  0),
-            key(9,  -10,  8,  28,  0,  6,   -20, 20,  48,   36, 60,  8,   -7,  0, -4,    9,  0,  5),
-            key(17, -12,  4,  54,  5, 12,   -42, 26,  78,   44, 50, 20,   -8,  0, -7,   10,  0,  7),
-            key(21, -13, 20, -48, -6, -14,   84, -6,   2,  -26, 20, 28,   -7,  0,  7,    9,  0, -7),
-            key(25, -14, 24, -70, -8, -18,   66, 44, -30,  -30, 24, 30,   -7,  0,  8,    9,  0, -8),
-            key(36, -13, 22, -66, -7, -16,   62, 46, -28,  -28, 24, 28,   -7,  0,  8,    9,  0, -8),
+            key(9,  -10,  8,  24,  0, 10,   -20, 20,  48,   36, 60,  8,   -7,  0, -4,    9,  0,  5),
+            key(17, -13,  0,  40,  5, 20,   -42, 26,  78,   44, 50, 20,   -8,  0, -7,   10,  0,  7),
+            key(21, -14, 24, -34, -5, -16,   84, -6,   2,  -26, 20, 28,   -7,  0,  7,    9,  0, -7),
+            key(25, -15, 30, -46, -6, -24,   66, 44, -30,  -30, 24, 30,   -7,  0,  8,    9,  0, -8),
+            key(36, -13, 25, -42, -5, -22,   62, 46, -28,  -28, 24, 28,   -7,  0,  8,    9,  0, -8),
             key(44,  -8,  8, -12,  0, -4,    38, 70,  10,   30, 56,  8,   -6,  0,  3,    7,  0, -3),
             key(52,   0,  0,   0,  0,  0,     0,  0,   0,    0,  0,  0,    0,  0,  0,    0,  0,  0)};
 
@@ -237,34 +239,32 @@ public final class WarRig {
         }
     }
 
+    /** Speed through a key: carried on when the motion continues, zero at a turn or a hold (no overshoot). */
+    private static float slope(float[][] keys, int i, int c) {
+        if (i <= 0 || i >= keys.length - 1) return 0F;
+        float before = (keys[i][c] - keys[i - 1][c]) / (keys[i][0] - keys[i - 1][0]);
+        float after = (keys[i + 1][c] - keys[i][c]) / (keys[i + 1][0] - keys[i][0]);
+        if (before * after <= 0) return 0F;
+        return 2 * before * after / (before + after);
+    }
+
     private static void play(Pose p, float[][] keys, float t) {
         int i = 0;
         while (i < keys.length - 2 && t > keys[i + 1][0]) i++;
-        float e = ramp(t, keys[i][0], keys[i + 1][0]);
+        float span = keys[i + 1][0] - keys[i][0];
+        float u = Math.max(0F, Math.min(1F, (t - keys[i][0]) / span)), u2 = u * u, u3 = u2 * u;
         float[] d = new float[CHANNELS];
-        for (int c = 0; c < CHANNELS; c++) d[c] = mix(keys[i][c + 1], keys[i + 1][c + 1], e);
+        for (int c = 1; c <= CHANNELS; c++) {
+            float from = keys[i][c], to = keys[i + 1][c];
+            d[c - 1] = (2 * u3 - 3 * u2 + 1) * from + (u3 - 2 * u2 + u) * span * slope(keys, i, c)
+                    + (-2 * u3 + 3 * u2) * to + (u3 - u2) * span * slope(keys, i + 1, c);
+        }
         add(p, d, 1F);
     }
 
     /** Falling and landing. since is ticks after touchdown, negative while still in the air. */
     public static void arrive(Pose p, float since) {
         if (since < WarSpec.SETTLE) play(p, LANDING, since);
-    }
-
-    /**
-     * The weight shift of one stride, over the foot positions the gait gives. swinging is the foot in the air
-     * (-1 for neither) and phase how far through its step it is.
-     */
-    public static void walk(Pose p, int swinging, float phase) {
-        if (swinging < 0) return;
-        float s = (float) Math.sin(Math.PI * phase), side = swinging == 0 ? -1F : 1F;
-        p.hip += -2.6F + 4.2F * s;          // sinks as a foot lands, rises over the standing leg
-        p.sway += -side * 3.2F * s;         // weight over the standing leg
-        p.roll += -side * 3F * s;
-        p.twist += side * 5F * s;
-        p.lean += 5F - 2F * s;
-        p.swing[0] += side * 7F * s;
-        p.swing[1] -= side * 7F * s;
     }
 
     /** Poses an ability, so many ticks after it began. elevation is the angle up to the target in degrees. */
@@ -294,14 +294,14 @@ public final class WarRig {
             }
         } else if (action == WarSpec.RAIL) {
             add(p, BRACE, w);
-            float since = t - WarSpec.RAIL_FIRE;
+            float first = t - WarSpec.RAIL_FIRE, since = first >= WarSpec.RAIL_GAP ? first - WarSpec.RAIL_GAP : first;
             float charge = ramp(t, 10, WarSpec.RAIL_FIRE);
-            if (since < 0) p.hip += (float) Math.sin(t * 2.6F) * 0.45F * charge; // shudders as they charge
-            p.railPitch = mix(p.railPitch, elevation + p.lean, ramp(t, 0, 14) * (1F - ramp(t, end - 8, end)));
+            if (first < 0) p.hip += (float) Math.sin(t * 2.6F) * 0.45F * charge; // shudders as they charge
+            p.railPitch = mix(p.railPitch, elevation + p.lean, ramp(t, 2, 24) * (1F - ramp(t, end - 16, end)));
             if (since >= 0) {
-                float kick = since < 2 ? since / 2F : Math.max(0F, 1F - (since - 2) / 18F);
+                float kick = since < 1.5F ? since / 1.5F : Math.max(0F, 1F - (since - 1.5F) / 14F);
                 p.railKick = 9F * kick;
-                p.railPitch += 9F * kick;
+                p.railPitch -= 9F * kick; // the body rocks back further than the guns are allowed to
                 p.lean -= 13F * kick;
                 p.hip += 3F * kick;
                 p.out[0] += 8F * kick;

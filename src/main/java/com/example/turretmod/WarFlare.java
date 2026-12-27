@@ -33,7 +33,14 @@ public class WarFlare extends ThrowableItemProjectile {
     @Override
     public void tick() {
         super.tick();
-        if (level().isClientSide) level().addParticle(ParticleTypes.END_ROD, getX(), getY(), getZ(), 0, 0, 0);
+        if (level().isClientSide) {
+            for (int i = 0; i < 4; i++) { // fills the gap since last tick so the trail is unbroken
+                double k = i / 4.0;
+                level().addParticle(ParticleTypes.END_ROD, getX() - (getX() - xo) * k, getY() - (getY() - yo) * k,
+                        getZ() - (getZ() - zo) * k, 0, 0.02, 0);
+            }
+            level().addParticle(ParticleTypes.SOUL_FIRE_FLAME, getX(), getY(), getZ(), 0, 0.03, 0);
+        }
     }
 
     @Override

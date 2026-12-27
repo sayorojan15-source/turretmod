@@ -53,42 +53,65 @@ public final class WarClient {
             machine.sawImpact = true;
             impact(level, ground);
         }
-        if (machine.gait.takeLanded() && age >= WarSpec.READY) {
+        if (machine.anim.takeStep() && age >= WarSpec.READY) {
             sound(TurretMod.WAR_STEP.get(), machine.position(), 1.4F, 0.9F + RANDOM.nextFloat() * 0.2F);
-            ArtilleryShake.add(machine.position(), 0.7F, 16, 6);
-            ring(level, machine.position(), 1.4, 8, 0.06);
+            ArtilleryShake.add(machine.position(), 1F, 20, 6);
+            ring(level, machine.position(), 1.8, 16, 0.1);
         }
         int action = machine.action();
         int t = (int) machine.actionAge(0F);
-        if (action == WarSpec.STOMP && t == WarSpec.STOMP_HIT) ArtilleryShake.add(machine.position(), 3.5F, 24, 14);
-        if (action == WarSpec.PUNCH && t == WarSpec.PUNCH_HIT) ArtilleryShake.add(machine.position(), 2F, 16, 8);
-        if (action == WarSpec.RAIL && t == WarSpec.RAIL_FIRE) {
-            ArtilleryShake.add(machine.position(), 3F, 32, 14);
-            var aim = machine.aim();
-            Vec3 end = machine.position().add(aim.x, aim.y, aim.z);
-            level.addParticle(ParticleTypes.FLASH, end.x, end.y, end.z, 0, 0, 0);
-            level.addParticle(ParticleTypes.EXPLOSION, end.x, end.y, end.z, 0, 0, 0);
-            for (int i = 0; i < 24; i++) {
-                level.addParticle(ParticleTypes.ELECTRIC_SPARK, end.x, end.y, end.z,
-                        RANDOM.nextGaussian() * 0.5, RANDOM.nextGaussian() * 0.5, RANDOM.nextGaussian() * 0.5);
-            }
+        if (action == WarSpec.STOMP && t == WarSpec.STOMP_HIT) {
+            ArtilleryShake.add(machine.position(), 5.5F, 32, 18);
+            ring(level, machine.position(), 2, 30, 0.3);
+            ring(level, machine.position(), 5, 48, 0.2);
+            ring(level, machine.position(), 8, 64, 0.1);
+            level.addParticle(ParticleTypes.EXPLOSION, machine.getX(), machine.getY() + 0.3, machine.getZ(), 0, 0, 0);
         }
-        if (action == WarSpec.FLAME && t >= WarSpec.FLAME_FROM && t < WarSpec.duration(action) - 8) fire(level, machine);
+        if (action == WarSpec.PUNCH && t == WarSpec.PUNCH_HIT) {
+            double yaw = Math.toRadians(machine.yBodyRot);
+            Vec3 at = machine.position().add(-Math.sin(yaw) * 3.2, 2.2, Math.cos(yaw) * 3.2);
+            level.addParticle(ParticleTypes.EXPLOSION_EMITTER, at.x, at.y, at.z, 0, 0, 0);
+            level.addParticle(ParticleTypes.FLASH, at.x, at.y, at.z, 0, 0, 0);
+            for (int i = 0; i < 40; i++) {
+                level.addParticle(i % 2 == 0 ? ParticleTypes.CRIT : ParticleTypes.CLOUD, at.x, at.y, at.z,
+                        -Math.sin(yaw) * (0.3 + RANDOM.nextDouble()) + RANDOM.nextGaussian() * 0.3, RANDOM.nextGaussian() * 0.25,
+                        Math.cos(yaw) * (0.3 + RANDOM.nextDouble()) + RANDOM.nextGaussian() * 0.3);
+            }
+            ring(level, machine.position(), 2.5, 32, 0.35);
+            ArtilleryShake.add(machine.position(), 4F, 24, 12);
+        }
+        if (action == WarSpec.RAIL && (t == WarSpec.RAIL_FIRE || t == WarSpec.RAIL_FIRE + WarSpec.RAIL_GAP)) {
+            ArtilleryShake.add(machine.position(), 4F, 40, 9);
+            double yaw = Math.toRadians(machine.yBodyRot), sin = Math.sin(yaw), cos = Math.cos(yaw);
+            for (int side = -1; side <= 1; side += 2) { // smoke and sparks roughly at each muzzle
+                Vec3 m = machine.position().add(cos * side * 0.7 - sin * 2.6, 5.4, sin * side * 0.7 + cos * 2.6);
+                level.addParticle(ParticleTypes.FLASH, m.x, m.y, m.z, 0, 0, 0);
+                for (int i = 0; i < 12; i++) {
+                    level.addParticle(i % 2 == 0 ? ParticleTypes.LARGE_SMOKE : ParticleTypes.ELECTRIC_SPARK, m.x, m.y, m.z,
+                            -sin * RANDOM.nextDouble() * 0.5 + RANDOM.nextGaussian() * 0.08, RANDOM.nextGaussian() * 0.06,
+                            cos * RANDOM.nextDouble() * 0.5 + RANDOM.nextGaussian() * 0.08);
+                }
+            }
+            ring(level, machine.position(), 2, 24, 0.25); // dust blown out from under it
+        }
+        if (machine.getHealth() < machine.getMaxHealth() * 0.35F && age >= WarSpec.READY) {
+            level.addParticle(ParticleTypes.LARGE_SMOKE, machine.getX() + RANDOM.nextGaussian() * 0.6, machine.getY() + 4.5,
+                    machine.getZ() + RANDOM.nextGaussian() * 0.6, 0, 0.06, 0);
+        }
+        if (action == WarSpec.FLAME && machine.firing()) fire(level, machine);
     }
 
-    /** A column of blue light and closing rings, pinging faster as the drop nears. */
+    /** Sparks drawn in to the canister, and pings that quicken as the drop nears. The rest is drawn by the renderer. */
     private static void beacon(Level level, Vec3 ground, int age) {
         for (int i = 0; i < 4; i++) {
-            level.addAlwaysVisibleParticle(ParticleTypes.END_ROD, true, ground.x, ground.y + RANDOM.nextDouble() * 12,
-                    ground.z, 0, 0.25, 0);
+            double a = RANDOM.nextDouble() * Math.PI * 2, r = 3 + RANDOM.nextDouble() * 3;
+            double x = Math.cos(a), z = Math.sin(a);
+            level.addParticle(i % 2 == 0 ? ParticleTypes.ELECTRIC_SPARK : ParticleTypes.SOUL_FIRE_FLAME,
+                    ground.x + x * r, ground.y + 0.15, ground.z + z * r, -x * 0.12, 0.05, -z * 0.12);
         }
+        level.addAlwaysVisibleParticle(ParticleTypes.END_ROD, true, ground.x + RANDOM.nextGaussian() * 0.3,
+                ground.y + 1 + RANDOM.nextDouble() * 10, ground.z + RANDOM.nextGaussian() * 0.3, 0, 0.3, 0);
         int left = WarSpec.COUNTDOWN - age;
-        double radius = 1.5 + 3.0 * ((age % 20) / 20.0);
-        for (int i = 0; i < 6; i++) {
-            double a = i * Math.PI / 3 + age * 0.15;
-            level.addParticle(ParticleTypes.SOUL_FIRE_FLAME, ground.x + Math.cos(a) * radius, ground.y + 0.1,
-                    ground.z + Math.sin(a) * radius, 0, 0.01, 0);
-        }
         if (age % Math.max(4, left / 6) == 0) sound(TurretMod.WAR_BEACON.get(), ground, 1.5F, 1F + age / 200F);
     }
 
@@ -124,7 +147,7 @@ public final class WarClient {
         Vec3 from = machine.position().add(Math.cos(yaw) * 1.4 - Math.sin(yaw) * 2.0, 3.0,
                 Math.sin(yaw) * 1.4 + Math.cos(yaw) * 2.0);
         Vec3 way = machine.position().add(aim.x, aim.y, aim.z).subtract(from).normalize();
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < 14; i++) {
             double speed = 0.5 + RANDOM.nextDouble() * 0.45;
             level.addParticle(ParticleTypes.FLAME, from.x, from.y, from.z, way.x * speed + RANDOM.nextGaussian() * 0.06,
                     way.y * speed + RANDOM.nextGaussian() * 0.05, way.z * speed + RANDOM.nextGaussian() * 0.06);
