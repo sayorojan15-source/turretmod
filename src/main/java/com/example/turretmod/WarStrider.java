@@ -163,7 +163,7 @@ public class WarStrider extends PathfinderMob {
     }
 
     private boolean isEnemy(Mob mob) {
-        if (mob == this || mob instanceof Soldier || mob instanceof WarStrider || !mob.isAlive() || mob.isInvulnerable()) return false;
+        if (mob == this || mob instanceof Soldier || mob instanceof WarStrider || mob instanceof WarMachine || !mob.isAlive() || mob.isInvulnerable()) return false;
         TargetMode group = TargetMode.of(mob);
         if (group == TargetMode.HOSTILE) return true;
         return group == TargetMode.NEUTRAL && (mob.getTarget() instanceof Player || mob.getTarget() == this

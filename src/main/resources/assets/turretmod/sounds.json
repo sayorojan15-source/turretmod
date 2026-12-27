@@ -581,5 +581,73 @@
     "attenuation_distance": 24
    }
   ]
+ },
+ "war_beacon": {
+  "subtitle": "subtitles.turretmod.war_beacon",
+  "sounds": [
+   {
+    "name": "turretmod:war_beacon",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "war_fall": {
+  "subtitle": "subtitles.turretmod.war_fall",
+  "sounds": [
+   {
+    "name": "turretmod:war_fall",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "war_land": {
+  "subtitle": "subtitles.turretmod.war_land",
+  "sounds": [
+   {
+    "name": "turretmod:war_land",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "war_step": {
+  "subtitle": "subtitles.turretmod.war_step",
+  "sounds": [
+   {
+    "name": "turretmod:war_step"
+   }
+  ]
+ },
+ "war_punch": {
+  "subtitle": "subtitles.turretmod.war_punch",
+  "sounds": [
+   {
+    "name": "turretmod:war_punch"
+   }
+  ]
+ },
+ "war_flame": {
+  "subtitle": "subtitles.turretmod.war_flame",
+  "sounds": [
+   {
+    "name": "turretmod:war_flame"
+   }
+  ]
+ },
+ "war_rail_charge": {
+  "subtitle": "subtitles.turretmod.war_rail_charge",
+  "sounds": [
+   {
+    "name": "turretmod:war_rail_charge"
+   }
+  ]
+ },
+ "war_rail_fire": {
+  "subtitle": "subtitles.turretmod.war_rail_fire",
+  "sounds": [
+   {
+    "name": "turretmod:war_rail_fire",
+    "attenuation_distance": 48
+   }
+  ]
  }
 }

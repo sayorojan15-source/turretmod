@@ -211,7 +211,7 @@ public class BehemothTank extends PathfinderMob {
     }
 
     private boolean isEnemy(Mob mob) {
-        if (mob == this || mob instanceof BehemothTank || mob instanceof Soldier || mob instanceof WarStrider
+        if (mob == this || mob instanceof BehemothTank || mob instanceof Soldier || mob instanceof WarStrider || mob instanceof WarMachine
                 || !mob.isAlive() || mob.isInvulnerable()) return false;
         TargetMode group = TargetMode.of(mob);
         if (group == TargetMode.HOSTILE) return true;

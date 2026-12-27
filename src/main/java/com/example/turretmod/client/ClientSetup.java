@@ -11,6 +11,7 @@ import com.example.turretmod.TurretBlockEntity;
 import com.example.turretmod.EradPod;
 import com.example.turretmod.TurretMod;
 import com.example.turretmod.WarStrider;
+import com.example.turretmod.WarMachine;
 import net.minecraft.client.renderer.entity.ThrownItemRenderer;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -43,6 +44,9 @@ public class ClientSetup {
         BehemothTank.clientTick = BehemothClient::tick;
         event.registerEntityRenderer(TurretMod.BEHEMOTH.get(), BehemothRenderer::new);
         event.registerBlockEntityRenderer(TurretMod.BEHEMOTH_BE.get(), BehemothFactoryRenderer::new);
+        WarMachine.clientTick = WarClient::tick;
+        event.registerEntityRenderer(TurretMod.WAR_MACHINE.get(), WarRenderer::new);
+        event.registerEntityRenderer(TurretMod.WAR_FLARE.get(), ThrownItemRenderer::new);
         SiloBlockEntity.clientEffects = ArtilleryFx::silo;
         event.registerBlockEntityRenderer(TurretMod.SILO_BE.get(), SiloRenderer::new);
         event.registerBlockEntityRenderer(TurretMod.TURRET_BE.get(), TurretRenderer::new);

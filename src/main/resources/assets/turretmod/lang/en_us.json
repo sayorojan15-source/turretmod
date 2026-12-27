@@ -216,5 +216,18 @@
  "subtitles.turretmod.behemoth_cannon": "Behemoth cannon fires",
  "subtitles.turretmod.behemoth_laser_charge": "Laser charging",
  "subtitles.turretmod.behemoth_laser_fire": "Laser blast",
- "subtitles.turretmod.behemoth_engine": "Tank engine rumbles"
+ "subtitles.turretmod.behemoth_engine": "Tank engine rumbles",
+ "subtitles.turretmod.war_beacon": "War beacon pings",
+ "subtitles.turretmod.war_fall": "War Machine falls",
+ "subtitles.turretmod.war_land": "War Machine lands",
+ "subtitles.turretmod.war_step": "War Machine steps",
+ "subtitles.turretmod.war_punch": "War Machine punches",
+ "subtitles.turretmod.war_flame": "Flamethrower roars",
+ "subtitles.turretmod.war_rail_charge": "Railguns charge",
+ "subtitles.turretmod.war_rail_fire": "Railguns fire",
+ "item.turretmod.war_beacon": "Call in War Machine X",
+ "entity.turretmod.war_machine": "War Machine X",
+ "entity.turretmod.war_flare": "War Machine X Beacon",
+ "message.turretmod.war_countdown": "War Machine X arrives in %s",
+ "message.turretmod.war_blocked": "War Machine X needs open sky and a clear space 3 wide and 7 high"
 }

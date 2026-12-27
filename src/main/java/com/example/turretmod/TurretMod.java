@@ -171,6 +171,24 @@ public class TurretMod {
     public static final DeferredHolder<SoundEvent, SoundEvent> BEHEMOTH_LASER = sound("behemoth_laser_fire");
     public static final DeferredHolder<SoundEvent, SoundEvent> BEHEMOTH_ENGINE = sound("behemoth_engine");
 
+    // War Machine X
+    public static final DeferredItem<WarBeaconItem> WAR_BEACON_ITEM = ITEMS.registerItem("war_beacon", WarBeaconItem::new,
+            new net.minecraft.world.item.Item.Properties().stacksTo(16));
+    public static final DeferredHolder<EntityType<?>, EntityType<WarFlare>> WAR_FLARE =
+            ENTITIES.register("war_flare", () -> EntityType.Builder.<WarFlare>of(WarFlare::new, MobCategory.MISC)
+                    .sized(0.25F, 0.25F).clientTrackingRange(6).updateInterval(2).build("war_flare"));
+    public static final DeferredHolder<EntityType<?>, EntityType<WarMachine>> WAR_MACHINE =
+            ENTITIES.register("war_machine", () -> EntityType.Builder.<WarMachine>of(WarMachine::new, MobCategory.MISC)
+                    .sized(2.8F, 5.6F).eyeHeight(4.5F).clientTrackingRange(12).updateInterval(2).fireImmune().build("war_machine"));
+    public static final DeferredHolder<SoundEvent, SoundEvent> WAR_BEACON = sound("war_beacon");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WAR_FALL = sound("war_fall");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WAR_LAND = sound("war_land");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WAR_STEP = sound("war_step");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WAR_PUNCH = sound("war_punch");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WAR_FLAME = sound("war_flame");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WAR_RAIL_CHARGE = sound("war_rail_charge");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WAR_RAIL_FIRE = sound("war_rail_fire");
+
     // Boulder silo
     public static final DeferredBlock<SiloBlock> SILO = BLOCKS.registerBlock("boulder_silo", SiloBlock::new,
             BlockBehaviour.Properties.of().strength(4F, 1200F).requiresCorrectToolForDrops()
@@ -299,6 +317,7 @@ public class TurretMod {
             event.accept(WAR_FACTORY_ITEM.get());
             event.accept(BEHEMOTH_FACTORY_ITEM.get());
             event.accept(ERAD_BEACON.get());
+            event.accept(WAR_BEACON_ITEM.get());
             event.accept(BARRACKS_ITEM.get());
             event.accept(PATROL_MARKER.get());
             event.accept(RANGE_UPGRADE.get());
@@ -314,6 +333,7 @@ public class TurretMod {
         event.put(DROP_TROOPER.get(), DropTrooper.createAttributes().build());
         event.put(WAR_STRIDER.get(), WarStrider.createAttributes().build());
         event.put(BEHEMOTH.get(), BehemothTank.createAttributes().build());
+        event.put(WAR_MACHINE.get(), WarMachine.createAttributes().build());
     }
 
     // Lets hoppers feed ammo into the turret.
