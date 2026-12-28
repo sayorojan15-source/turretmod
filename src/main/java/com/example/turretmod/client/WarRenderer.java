@@ -56,7 +56,7 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
         return p;
     }
 
-    private static void part(String name, float[] m, PoseStack.Pose last, VertexConsumer out, int light, int overlay) {
+    static void part(String name, float[] m, PoseStack.Pose last, VertexConsumer out, int light, int overlay) {
         for (WarMesh.Quad q : WarMesh.part(name)) {
             float nx = m[0] * q.nx() + m[1] * q.ny() + m[2] * q.nz();
             float ny = m[4] * q.nx() + m[5] * q.ny() + m[6] * q.nz();
@@ -305,7 +305,7 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
     }
 
     /** A blue ball of light: three crossed squares of the white tile. */
-    private static void glow(PoseStack pose, MultiBufferSource buffers, Quaternionf camera, float x, float y, float z,
+    static void glow(PoseStack pose, MultiBufferSource buffers, Quaternionf camera, float x, float y, float z,
                              float size) {
         if (size <= 1F) return;
         pose.pushPose();
@@ -326,7 +326,7 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
     }
 
     /** Samples the middle of the plain white tile, so the vertex colour is the colour seen. */
-    private static void vertex(VertexConsumer out, PoseStack.Pose p, float x, float y, float z, int r, int g, int b, int a) {
+    static void vertex(VertexConsumer out, PoseStack.Pose p, float x, float y, float z, int r, int g, int b, int a) {
         out.addVertex(p, x, y, z).setColor(r, g, b, a).setUv(0.875F, 0.875F).setOverlay(OverlayTexture.NO_OVERLAY)
                 .setLight(0xF000F0).setNormal(p, 0, 1, 0);
     }

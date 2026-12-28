@@ -89,11 +89,5 @@ public final class WarFx {
         column(s, 0.32F * swell * appear, base, 48, age * 0.04F, 8, main, 80, 0);
         column(s, 0.08F * swell * appear, base, 56, -age * 0.08F, 6, WHITE, 220, 0);
         column(s, 0.025F * appear, 0.9F, base, age * 0.2F, 4, soft, 180, 180);
-
-        // where it will come through: two rings sliding down out of the sky
-        for (int i = 0; i < 2; i++) {
-            float k = frac(age / 40F + i / 2F), h = 30F - 22F * k, r = (3.4F - 1.4F * k) * appear;
-            arc(s, h, r - 0.14F, r, 0, TAU, 24, soft, (int) (150 * sin(k * (float) Math.PI)));
-        }
     }
 }

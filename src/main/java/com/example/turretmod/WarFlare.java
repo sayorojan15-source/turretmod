@@ -1,5 +1,7 @@
 package com.example.turretmod;
 
+import java.util.ArrayDeque;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -17,6 +19,12 @@ import net.minecraft.world.phys.Vec3;
 
 /** The thrown beacon that calls War Machine X down where it lands. */
 public class WarFlare extends ThrowableItemProjectile {
+    private static final byte LANDED_EVENT = 100;
+    /** Set by the client: the burst where the canister comes down. */
+    public static Consumer<WarFlare> clientImpact = flare -> {};
+    /** Where it was on the last few ticks, newest first. Client only, for the ribbon behind it. */
+    public final ArrayDeque<Vec3> trail = new ArrayDeque<>();
+
     public WarFlare(EntityType<? extends WarFlare> type, Level level) {
         super(type, level);
     }
@@ -33,14 +41,20 @@ public class WarFlare extends ThrowableItemProjectile {
     @Override
     public void tick() {
         super.tick();
-        if (level().isClientSide) {
-            for (int i = 0; i < 2; i++) { // fills the gap since last tick so the trail is unbroken
-                double k = i / 2.0;
-                level().addParticle(ParticleTypes.END_ROD, getX() - (getX() - xo) * k, getY() - (getY() - yo) * k,
-                        getZ() - (getZ() - zo) * k, 0, 0.02, 0);
-            }
-            level().addParticle(ParticleTypes.SOUL_FIRE_FLAME, getX(), getY(), getZ(), 0, 0.03, 0);
+        if (!level().isClientSide) return;
+        trail.addFirst(new Vec3(xo, yo, zo));
+        while (trail.size() > 7) trail.removeLast();
+        if (tickCount < 2) return; // not in the thrower's face
+        for (int i = 0; i < 2; i++) { // sparks shaken loose as it tumbles
+            level().addParticle(ParticleTypes.ELECTRIC_SPARK, getRandomX(0.6), getRandomY(), getRandomZ(0.6),
+                    random.nextGaussian() * 0.12, random.nextGaussian() * 0.12, random.nextGaussian() * 0.12);
         }
+    }
+
+    @Override
+    public void handleEntityEvent(byte id) {
+        if (id == LANDED_EVENT) clientImpact.accept(this);
+        else super.handleEntityEvent(id);
     }
 
     @Override
@@ -73,6 +87,7 @@ public class WarFlare extends ThrowableItemProjectile {
             player.displayClientMessage(Component.translatable("message.turretmod.war_blocked"), true);
             if (!player.isCreative()) spawnAtLocation(new ItemStack(getDefaultItem()));
         }
+        level().broadcastEntityEvent(this, LANDED_EVENT);
         discard();
     }
 }

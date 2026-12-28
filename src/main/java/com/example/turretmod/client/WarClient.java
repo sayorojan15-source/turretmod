@@ -1,13 +1,13 @@
 package com.example.turretmod.client;
 
 import com.example.turretmod.TurretMod;
+import com.example.turretmod.WarFlare;
 import com.example.turretmod.WarMachine;
 import com.example.turretmod.WarSpec;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
-import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
@@ -42,10 +42,15 @@ public final class WarClient {
         if (age < WarSpec.LANDED) {
             machine.sawFall = true;
             if (age == WarSpec.LANDED - 30) sound(TurretMod.WAR_FALL.get(), ground, 0.6F, 1F); // the last of the fall
-            for (int i = 0; i < 8; i++) { // the trail it burns coming down
-                level.addAlwaysVisibleParticle(i % 2 == 0 ? ParticleTypes.FLAME : ParticleTypes.LARGE_SMOKE, true,
+            for (int i = 0; i < 4; i++) { // the trail it burns coming down
+                level.addAlwaysVisibleParticle(ParticleTypes.FLAME, true,
                         machine.getX() + RANDOM.nextGaussian() * 0.8, machine.getY() + 4 + RANDOM.nextDouble() * 4,
                         machine.getZ() + RANDOM.nextGaussian() * 0.8, 0, 0.15, 0);
+            }
+            for (int i = 0; i < 3; i++) {
+                billow(machine.getX() + RANDOM.nextGaussian() * 0.7, machine.getY() + 5 + i * 1.6,
+                        machine.getZ() + RANDOM.nextGaussian() * 0.7, 0, 0.05, 0,
+                        1.3F + RANDOM.nextFloat() * 0.6F, 34, shade(0x6E6A68), 0.006F, -1.0E9);
             }
             return;
         }
@@ -75,7 +80,7 @@ public final class WarClient {
             level.addParticle(ParticleTypes.EXPLOSION_EMITTER, at.x, at.y, at.z, 0, 0, 0);
             level.addParticle(ParticleTypes.FLASH, at.x, at.y, at.z, 0, 0, 0);
             for (int i = 0; i < 40; i++) {
-                level.addParticle(i % 2 == 0 ? ParticleTypes.CRIT : ParticleTypes.CLOUD, at.x, at.y, at.z,
+                level.addParticle(ParticleTypes.CRIT, at.x, at.y, at.z,
                         -Math.sin(yaw) * (0.3 + RANDOM.nextDouble()) + RANDOM.nextGaussian() * 0.3, RANDOM.nextGaussian() * 0.25,
                         Math.cos(yaw) * (0.3 + RANDOM.nextDouble()) + RANDOM.nextGaussian() * 0.3);
             }
@@ -93,17 +98,23 @@ public final class WarClient {
             for (int side = -1; side <= 1; side += 2) { // smoke and sparks roughly at each muzzle
                 Vec3 m = machine.position().add(cos * side * 0.7 - sin * 2.6, 5.4, sin * side * 0.7 + cos * 2.6);
                 level.addParticle(ParticleTypes.FLASH, m.x, m.y, m.z, 0, 0, 0);
-                for (int i = 0; i < 12; i++) {
-                    level.addParticle(i % 2 == 0 ? ParticleTypes.LARGE_SMOKE : ParticleTypes.ELECTRIC_SPARK, m.x, m.y, m.z,
+                for (int i = 0; i < 5; i++) { // gas rolling off the barrel
+                    billow(m.x, m.y, m.z, -sin * (0.08 + i * 0.09) + RANDOM.nextGaussian() * 0.04,
+                            RANDOM.nextGaussian() * 0.03, cos * (0.08 + i * 0.09) + RANDOM.nextGaussian() * 0.04,
+                            0.4F + RANDOM.nextFloat() * 0.35F, 18 + RANDOM.nextInt(12), shade(0xB9C4CC), 0.004F, -1.0E9);
+                }
+                for (int i = 0; i < 6; i++) {
+                    level.addParticle(ParticleTypes.ELECTRIC_SPARK, m.x, m.y, m.z,
                             -sin * RANDOM.nextDouble() * 0.5 + RANDOM.nextGaussian() * 0.08, RANDOM.nextGaussian() * 0.06,
                             cos * RANDOM.nextDouble() * 0.5 + RANDOM.nextGaussian() * 0.08);
                 }
             }
             ring(level, machine.position(), 2, 24, 0.25); // dust blown out from under it
         }
-        if (machine.getHealth() < machine.getMaxHealth() * 0.35F && age >= WarSpec.READY) {
-            level.addParticle(ParticleTypes.LARGE_SMOKE, machine.getX() + RANDOM.nextGaussian() * 0.6, machine.getY() + 4.5,
-                    machine.getZ() + RANDOM.nextGaussian() * 0.6, 0, 0.06, 0);
+        if (machine.getHealth() < machine.getMaxHealth() * 0.35F && age >= WarSpec.READY && machine.tickCount % 3 == 0) {
+            billow(machine.getX() + RANDOM.nextGaussian() * 0.5, machine.getY() + 4.5,
+                    machine.getZ() + RANDOM.nextGaussian() * 0.5, 0, 0.05, 0,
+                    0.55F + RANDOM.nextFloat() * 0.3F, 32, shade(0x454240), 0.006F, -1.0E9);
         }
         if (action == WarSpec.FLAME && machine.firing()) fire(level, machine);
     }
@@ -121,15 +132,52 @@ public final class WarClient {
                 -x * 0.1, 0.05, -z * 0.1);
     }
 
+    /** One of the mod's smoke billows. Added straight to the engine, so it is seen however far off. */
+    private static void billow(double x, double y, double z, double vx, double vy, double vz, float size, int life,
+                               int rgb, float lift, double floor) {
+        var particle = Minecraft.getInstance().particleEngine.createParticle(TurretMod.WAR_SMOKE.get(), x, y, z, vx, vy, vz);
+        if (particle instanceof WarSmoke smoke) smoke.shape(size, life, rgb, lift, floor);
+    }
+
+    /** A grey, a little lighter or darker each time. */
+    private static int shade(int rgb) {
+        float k = 0.88F + RANDOM.nextFloat() * 0.22F;
+        return channel(rgb >> 16 & 255, k) << 16 | channel(rgb >> 8 & 255, k) << 8 | channel(rgb & 255, k);
+    }
+
+    private static int channel(int value, float k) {
+        return Math.min(255, (int) (value * k));
+    }
+
+    /** The colour of the dust kicked up here: grey, leaning towards whatever the ground is. */
+    private static int dust(Level level, Vec3 at) {
+        BlockPos under = BlockPos.containing(at.x, at.y - 0.3, at.z);
+        BlockState below = level.getBlockState(under);
+        int grey = 0xA8A29A;
+        if (below.isAir()) return grey;
+        int map = below.getMapColor(level, under).col, out = 0;
+        for (int shift = 16; shift >= 0; shift -= 8) {
+            out |= (int) ((grey >> shift & 255) * 0.62F + (map >> shift & 255) * 0.38F) << shift;
+        }
+        return out;
+    }
+
+    /** Dust and debris thrown outwards along the ground, unevenly, by a footfall or a blow. */
     private static void ring(Level level, Vec3 at, double radius, int count, double speed) {
         BlockState below = level.getBlockState(BlockPos.containing(at.x, at.y - 0.3, at.z));
+        int tone = dust(level, at);
         for (int i = 0; i < count; i++) {
-            double a = i * Math.PI * 2 / count, cos = Math.cos(a), sin = Math.sin(a);
-            level.addParticle(ParticleTypes.CLOUD, at.x + cos * radius, at.y + 0.2, at.z + sin * radius,
-                    cos * speed, 0.02, sin * speed);
+            double a = (i + RANDOM.nextDouble()) * Math.PI * 2 / count, cos = Math.cos(a), sin = Math.sin(a);
+            double r = radius * (0.8 + RANDOM.nextDouble() * 0.4);
+            if (i % 2 == 0) {
+                double push = speed * (0.6 + RANDOM.nextDouble() * 0.8);
+                billow(at.x + cos * r, at.y + 0.3, at.z + sin * r, cos * push, 0.015, sin * push,
+                        (float) (0.4 + speed * 1.3) * (0.7F + RANDOM.nextFloat() * 0.6F), 18 + RANDOM.nextInt(16),
+                        shade(tone), 0.002F, at.y + 0.25);
+            }
             if (!below.isAir()) {
-                level.addParticle(new BlockParticleOption(ParticleTypes.BLOCK, below), at.x + cos * radius, at.y + 0.15,
-                        at.z + sin * radius, cos * speed * 4, 0.3, sin * speed * 4);
+                level.addParticle(new BlockParticleOption(ParticleTypes.BLOCK, below), at.x + cos * r, at.y + 0.15,
+                        at.z + sin * r, cos * speed * 4, 0.3, sin * speed * 4);
             }
         }
     }
@@ -138,35 +186,58 @@ public final class WarClient {
         level.addParticle(ParticleTypes.EXPLOSION_EMITTER, at.x, at.y + 0.5, at.z, 0, 0, 0);
         level.addParticle(ParticleTypes.FLASH, at.x, at.y + 1, at.z, 0, 0, 0);
         ring(level, at, 2.5, 36, 0.45);
-        ring(level, at, 1.5, 24, 0.22);
-        for (int i = 0; i < 160; i++) { // a fast wall of smoke thrown outwards
-            double a = i * Math.PI * 2 / 160 + RANDOM.nextDouble() * 0.1, speed = 0.2 + RANDOM.nextDouble() * 0.45;
-            puff(level, i % 4 == 0 ? ParticleTypes.POOF : ParticleTypes.LARGE_SMOKE, at, 1.5, a,
-                    RANDOM.nextDouble() * 1.5, speed, 0.02 + RANDOM.nextDouble() * 0.08);
+        int tone = dust(level, at);
+        for (int i = 0; i < 80; i++) { // a fast wall of dust thrown outwards
+            double a = (i + RANDOM.nextDouble()) * Math.PI * 2 / 80, speed = 0.55 + RANDOM.nextDouble() * 0.75;
+            billow(at.x + Math.cos(a) * 2, at.y + 0.5 + RANDOM.nextDouble() * 1.2, at.z + Math.sin(a) * 2,
+                    Math.cos(a) * speed, 0.01 + RANDOM.nextDouble() * 0.05, Math.sin(a) * speed,
+                    1.1F + RANDOM.nextFloat() * 0.8F, 40 + RANDOM.nextInt(30), shade(tone), 0.002F, at.y + 0.7);
         }
-        for (int i = 0; i < 220; i++) { // and the thick cloud that stays
-            puff(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, at, RANDOM.nextDouble() * 5, RANDOM.nextDouble() * Math.PI * 2,
-                    RANDOM.nextDouble() * 2.5, 0.01 + RANDOM.nextDouble() * 0.05, 0.005 + RANDOM.nextDouble() * 0.025);
+        for (int i = 0; i < 70; i++) { // the thick bank that hangs where it came down
+            double a = RANDOM.nextDouble() * Math.PI * 2, r = Math.sqrt(RANDOM.nextDouble()) * 5.5;
+            billow(at.x + Math.cos(a) * r, at.y + 0.6 + RANDOM.nextDouble() * 2.6 * (1 - r / 7), at.z + Math.sin(a) * r,
+                    Math.cos(a) * 0.09, 0.02, Math.sin(a) * 0.09,
+                    1.6F + RANDOM.nextFloat() * 1.3F, 80 + RANDOM.nextInt(60), shade(0x8B8581), 0.0015F, at.y + 0.9);
+        }
+        for (int i = 0; i < 18; i++) { // and the column punched up the middle
+            billow(at.x + RANDOM.nextGaussian(), at.y + 1, at.z + RANDOM.nextGaussian(),
+                    RANDOM.nextGaussian() * 0.05, 0.2 + i * 0.045, RANDOM.nextGaussian() * 0.05,
+                    1.3F + RANDOM.nextFloat() * 0.9F, 50 + RANDOM.nextInt(30), shade(0x6F6966), 0.008F, at.y + 0.9);
         }
         ArtilleryShake.add(at, 6F, 48, 24);
     }
 
     /** For three seconds after it lands the dust keeps rolling outwards. */
     private static void smoke(Level level, Vec3 at, int since) {
-        double radius = 3 + Math.min(1, since / 40.0) * 7;
-        for (int i = 0, n = 18 - since / 5; i < n; i++) {
-            double a = RANDOM.nextDouble() * Math.PI * 2;
-            puff(level, i % 3 == 0 ? ParticleTypes.LARGE_SMOKE : ParticleTypes.CAMPFIRE_COSY_SMOKE, at,
-                    radius * (0.6 + RANDOM.nextDouble() * 0.4), a, RANDOM.nextDouble(), 0.04, 0.008);
+        double radius = 3 + Math.min(1, since / 40.0) * 6;
+        int tone = dust(level, at);
+        for (int i = 0, n = 6 - since / 12; i < n; i++) {
+            double a = RANDOM.nextDouble() * Math.PI * 2, r = radius * (0.6 + RANDOM.nextDouble() * 0.4);
+            billow(at.x + Math.cos(a) * r, at.y + 0.5 + RANDOM.nextDouble() * 0.6, at.z + Math.sin(a) * r,
+                    Math.cos(a) * 0.12, 0.01, Math.sin(a) * 0.12,
+                    1F + RANDOM.nextFloat() * 0.9F, 40 + RANDOM.nextInt(30), shade(tone), 0.0015F, at.y + 0.6);
         }
     }
 
-    /** Smoke at an angle and distance from a spot, drifting straight out. Always drawn, even far off. */
-    private static void puff(Level level, ParticleOptions kind, Vec3 at, double out, double angle, double up,
-                             double speed, double rise) {
-        double x = Math.cos(angle), z = Math.sin(angle);
-        level.addAlwaysVisibleParticle(kind, true, at.x + x * out, at.y + 0.2 + up, at.z + z * out,
-                x * speed, rise, z * speed);
+    /** Where the thrown beacon strikes: a flash, sparks leaping up and a kick of dust. */
+    public static void flareLanded(WarFlare flare) {
+        Level level = flare.level();
+        Vec3 at = flare.position();
+        level.addParticle(ParticleTypes.FLASH, at.x, at.y + 0.4, at.z, 0, 0, 0);
+        for (int i = 0; i < 36; i++) {
+            level.addParticle(ParticleTypes.ELECTRIC_SPARK, at.x, at.y + 0.2, at.z, RANDOM.nextGaussian() * 0.5,
+                    RANDOM.nextDouble() * 0.9, RANDOM.nextGaussian() * 0.5);
+        }
+        for (int i = 0; i < 14; i++) {
+            level.addParticle(ParticleTypes.SOUL_FIRE_FLAME, at.x, at.y + 0.2, at.z, RANDOM.nextGaussian() * 0.04,
+                    0.08 + RANDOM.nextDouble() * 0.22, RANDOM.nextGaussian() * 0.04);
+        }
+        int tone = dust(level, at);
+        for (int i = 0; i < 14; i++) {
+            double a = (i + RANDOM.nextDouble()) * Math.PI * 2 / 14, speed = 0.12 + RANDOM.nextDouble() * 0.18;
+            billow(at.x, at.y + 0.35, at.z, Math.cos(a) * speed, 0.02, Math.sin(a) * speed,
+                    0.5F + RANDOM.nextFloat() * 0.4F, 20 + RANDOM.nextInt(16), shade(tone), 0.003F, at.y + 0.3);
+        }
     }
 
     private static void fire(Level level, WarMachine machine) {
@@ -183,7 +254,8 @@ public final class WarClient {
         }
         if (machine.tickCount % 3 == 0) {
             Vec3 end = from.add(way.scale(WarSpec.FLAME_RANGE * 0.8));
-            level.addParticle(ParticleTypes.LARGE_SMOKE, end.x, end.y, end.z, way.x * 0.05, 0.08, way.z * 0.05);
+            billow(end.x, end.y, end.z, way.x * 0.05, 0.08, way.z * 0.05, 0.8F + RANDOM.nextFloat() * 0.4F, 30,
+                    shade(0x3C3634), 0.007F, -1.0E9);
         }
     }
 }

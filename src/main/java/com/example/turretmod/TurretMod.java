@@ -23,6 +23,8 @@ import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
+import net.minecraft.core.particles.ParticleType;
+import net.minecraft.core.particles.SimpleParticleType;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 import java.util.List;
@@ -172,6 +174,10 @@ public class TurretMod {
     public static final DeferredHolder<SoundEvent, SoundEvent> BEHEMOTH_ENGINE = sound("behemoth_engine");
 
     // War Machine X
+    public static final DeferredRegister<ParticleType<?>> PARTICLES =
+            DeferredRegister.create(Registries.PARTICLE_TYPE, MODID);
+    public static final DeferredHolder<ParticleType<?>, SimpleParticleType> WAR_SMOKE =
+            PARTICLES.register("war_smoke", () -> new SimpleParticleType(true));
     public static final DeferredItem<WarBeaconItem> WAR_BEACON_ITEM = ITEMS.registerItem("war_beacon", WarBeaconItem::new,
             new net.minecraft.world.item.Item.Properties().stacksTo(16));
     public static final DeferredHolder<EntityType<?>, EntityType<WarFlare>> WAR_FLARE =
@@ -324,6 +330,7 @@ public class TurretMod {
         MENUS.register(modBus);
         SOUNDS.register(modBus);
         ENTITIES.register(modBus);
+        PARTICLES.register(modBus);
         modBus.addListener(this::addToTab);
         modBus.addListener(this::capabilities);
         modBus.addListener(this::attributes);

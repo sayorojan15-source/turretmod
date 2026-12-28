@@ -46,7 +46,8 @@ public class ClientSetup {
         event.registerBlockEntityRenderer(TurretMod.BEHEMOTH_BE.get(), BehemothFactoryRenderer::new);
         WarMachine.clientTick = WarClient::tick;
         event.registerEntityRenderer(TurretMod.WAR_MACHINE.get(), WarRenderer::new);
-        event.registerEntityRenderer(TurretMod.WAR_FLARE.get(), ThrownItemRenderer::new);
+        event.registerEntityRenderer(TurretMod.WAR_FLARE.get(), WarFlareRenderer::new);
+        com.example.turretmod.WarFlare.clientImpact = WarClient::flareLanded;
         com.example.turretmod.AlphaPredator.clientTick = AlphaClient::tick;
         com.example.turretmod.AlphaMissile.clientTick = AlphaClient::missile;
         event.registerEntityRenderer(TurretMod.ALPHA_PREDATOR.get(), AlphaRenderer::new);
@@ -61,6 +62,11 @@ public class ClientSetup {
         event.registerBlockEntityRenderer(TurretMod.BARRACKS_BE.get(), BarracksRenderer::new);
         event.registerEntityRenderer(TurretMod.SOLDIER.get(), SoldierRenderer::new);
         event.registerEntityRenderer(TurretMod.SHOT_ENTITY.get(), ShotRenderer::new);
+    }
+
+    @SubscribeEvent
+    public static void registerParticles(net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent event) {
+        event.registerSpriteSet(TurretMod.WAR_SMOKE.get(), WarSmoke::provider);
     }
 
     @SubscribeEvent
