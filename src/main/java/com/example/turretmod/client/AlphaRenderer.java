@@ -110,7 +110,7 @@ public class AlphaRenderer extends EntityRenderer<AlphaPredator> {
     }
 
     /** Draws the sprites and beams: lit ones first, then those that give their own light. */
-    private static void draw(AlphaFx.Frame frame, PoseStack pose, MultiBufferSource buffers, Quaternionf camera,
+    static void draw(AlphaFx.Frame frame, PoseStack pose, MultiBufferSource buffers, Quaternionf camera,
                              float body, int light) {
         for (int pass = 0; pass < 2; pass++) {
             boolean bright = pass == 1;

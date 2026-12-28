@@ -143,7 +143,7 @@ public final class WarClient {
                 Math.sin(yaw) * 1.4 + Math.cos(yaw) * 2.0);
         Vec3 way = machine.position().add(aim.x, aim.y, aim.z).subtract(from).normalize();
         for (int i = 0; i < 14; i++) {
-            double speed = 0.5 + RANDOM.nextDouble() * 0.45;
+            double speed = 0.8 + RANDOM.nextDouble() * 0.65; // far enough to fill the longer reach
             level.addParticle(ParticleTypes.FLAME, from.x, from.y, from.z, way.x * speed + RANDOM.nextGaussian() * 0.06,
                     way.y * speed + RANDOM.nextGaussian() * 0.05, way.z * speed + RANDOM.nextGaussian() * 0.06);
         }

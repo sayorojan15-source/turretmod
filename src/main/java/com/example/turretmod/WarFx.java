@@ -52,16 +52,6 @@ public final class WarFx {
         quad(s, rgb, a0, a1, x0 + nx, y, z0 + nz, x0 - nx, y, z0 - nz, x1 - nx, y, z1 - nz, x1 + nx, y, z1 + nz);
     }
 
-    /** The star in a circle painted on its thighs, lying on the ground. */
-    private static void emblem(Sink s, float y, float radius, float turn, int rgb, int alpha) {
-        for (int i = 0; i < 5; i++) {
-            float tip = turn + i * TAU / 5, left = tip - TAU / 10, right = tip + TAU / 10;
-            float in = radius * 0.42F;
-            quad(s, rgb, alpha, alpha, 0, y, 0, cos(left) * in, y, sin(left) * in,
-                    cos(tip) * radius, y, sin(tip) * radius, cos(right) * in, y, sin(right) * in);
-        }
-    }
-
     /** A jagged bolt between two points, redrawn differently every couple of ticks. */
     public static void bolt(Sink s, float[] from, float[] to, float time, int seed, float jitter, float half, int rgb,
                             int alpha) {
@@ -109,7 +99,7 @@ public final class WarFx {
 
     /** The call-down, around the canister at the origin. age is ticks since it went off. */
     public static void beacon(Sink s, float age) {
-        float countdown = WarSpec.COUNTDOWN, urgency = clamp(age / countdown), appear = clamp(age / 12F);
+        float countdown = WarSpec.COUNTDOWN, appear = clamp(age / 12F);
         boolean hot = age > countdown - 25;
         int main = hot ? ORANGE : BLUE, soft = hot ? GOLD : PALE;
         float falling = clamp((age - countdown) / WarSpec.FALL);
@@ -120,17 +110,6 @@ public final class WarFx {
         column(s, 0.32F * swell * appear, base, 48, age * 0.04F, 8, main, 80, 0);
         column(s, 0.08F * swell * appear, base, 56, -age * 0.08F, 6, WHITE, 220, 0);
         column(s, 0.025F * appear, 0.9F, base, age * 0.2F, 4, soft, 180, 180);
-
-        // the landing mark: one graduated ring, a filling timer and the star
-        float outer = 4.2F * appear, spin = age * 0.02F;
-        arc(s, 0.05F, outer - 0.1F, outer, 0, TAU, 48, main, 210);
-        for (int i = 0; i < 24; i++) {
-            float a = spin + i * TAU / 24, in = outer - (i % 6 == 0 ? 0.6F : 0.3F);
-            bar(s, 0.055F, cos(a) * in, sin(a) * in, cos(a) * (outer - 0.1F), sin(a) * (outer - 0.1F), 0.04F, soft, 170, 170);
-        }
-        arc(s, 0.065F, 2.9F * appear, 3.15F * appear, -(float) Math.PI / 2, -(float) Math.PI / 2 + TAU * urgency,
-                Math.max(1, (int) (48 * urgency)), hot ? RED : GOLD, 220);
-        emblem(s, 0.04F, 1.9F * appear, -spin * 2, soft, 75);
 
         // where it will come through: two rings sliding down out of the sky
         for (int i = 0; i < 2; i++) {

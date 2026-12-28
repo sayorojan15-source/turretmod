@@ -13,9 +13,9 @@ public final class WarSpec {
     // abilities
     public static final int NONE = 0, FLAME = 1, PUNCH = 2, STOMP = 3, ROCKETS = 4, RAIL = 5, COUNT = 6;
     private static final int[] DURATION = {0, 80, 52, 44, 48, 80};
-    private static final int[] COOLDOWN = {0, 180, 600, 400, 900, 1200};
+    private static final int[] COOLDOWN = {0, 0, 200, 400, 900, 1200};
 
-    public static final float FLAME_RANGE = 10F, FLAME_CONE = 0.9F, FLAME_DAMAGE = 9F;
+    public static final float FLAME_RANGE = 16F, FLAME_CONE = 0.9F, FLAME_DAMAGE = 9F;
     public static final int FLAME_EVERY = 5, FLAME_FROM = 8;
     public static final float PUNCH_REACH = 5F, PUNCH_DAMAGE = 70F, PUNCH_KNOCKBACK = 4.2F, PUNCH_LIFT = 1.25F;
     public static final int PUNCH_HIT = 21;
@@ -64,13 +64,16 @@ public final class WarSpec {
         return DROP * (1F - p * p);
     }
 
-    /** Which ability to start: the first one that is ready and suits the distance. Cooldowns are ticks left. */
+    /**
+     * Which ability to start: the first one that is ready and suits the distance. Cooldowns are ticks left. The
+     * flamethrower never cools down: it is what it falls back on whenever nothing else is ready.
+     */
     public static int choose(int[] cooldowns, double distance, double nearest, int crowd, float toughest) {
         if (cooldowns[PUNCH] <= 0 && nearest <= PUNCH_REACH - 0.5) return PUNCH;
         if (cooldowns[STOMP] <= 0 && nearest <= STOMP_RADIUS - 1 && (crowd >= 2 || cooldowns[PUNCH] > 0)) return STOMP;
         if (cooldowns[RAIL] <= 0 && distance >= RAIL_MIN && distance <= RAIL_RANGE && toughest >= RAIL_WORTH) return RAIL;
         if (cooldowns[ROCKETS] <= 0 && distance >= ROCKET_MIN && distance <= ROCKET_RANGE) return ROCKETS;
-        if (cooldowns[FLAME] <= 0 && distance <= FLAME_RANGE - 1) return FLAME;
+        if (distance <= FLAME_RANGE - 1) return FLAME;
         return NONE;
     }
 }

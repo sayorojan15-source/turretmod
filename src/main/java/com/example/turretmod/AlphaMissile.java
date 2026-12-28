@@ -3,6 +3,8 @@ package com.example.turretmod;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
@@ -16,6 +18,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.neoforged.neoforge.entity.IEntityWithComplexSpawn;
+import org.joml.Vector3f;
 
 import java.util.function.Consumer;
 
@@ -26,6 +29,12 @@ public class AlphaMissile extends Entity implements IEntityWithComplexSpawn {
     private int flight = 1;
     private boolean nuke;
     private AlphaPredator owner;
+    // Set when the warhead goes off: the entity stays on for a while so that every client can draw the blast there.
+    private static final EntityDataAccessor<Boolean> BLAST =
+            SynchedEntityData.defineId(AlphaMissile.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Vector3f> OFF =
+            SynchedEntityData.defineId(AlphaMissile.class, EntityDataSerializers.VECTOR3);
+    private int blastAge;
 
     public static Consumer<AlphaMissile> clientTick = missile -> {};
 
@@ -68,6 +77,22 @@ public class AlphaMissile extends Entity implements IEntityWithComplexSpawn {
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        builder.define(BLAST, false);
+        builder.define(OFF, new Vector3f());
+    }
+
+    public boolean exploded() {
+        return entityData.get(BLAST);
+    }
+
+    /** Ticks since it went off. */
+    public int blastAge() {
+        return blastAge;
+    }
+
+    @Override
+    public AABB getBoundingBoxForCulling() {
+        return exploded() ? getBoundingBox().inflate(18) : super.getBoundingBoxForCulling();
     }
 
     // The client follows its own copy of the arc, not position packets.
@@ -78,6 +103,15 @@ public class AlphaMissile extends Entity implements IEntityWithComplexSpawn {
     @Override
     public void tick() {
         super.tick();
+        if (exploded()) {
+            blastAge++;
+            Vector3f off = entityData.get(OFF); // measured from where it was aimed
+            setPos(to[0] + off.x, to[1] + off.y, to[2] + off.z);
+            setDeltaMovement(Vec3.ZERO);
+            if (level().isClientSide) clientTick.accept(this);
+            else if (blastAge > AlphaFx.NUKE_LIFE) discard();
+            return;
+        }
         double[] p = Ballistics.point(from, to, apex, Math.min(1.0, tickCount / (double) flight), new double[3]);
         Vec3 last = position(), next = new Vec3(p[0], p[1], p[2]);
         setDeltaMovement(next.subtract(last));
@@ -133,20 +167,18 @@ public class AlphaMissile extends Entity implements IEntityWithComplexSpawn {
         }
         if (nuke) {
             level.playSound(null, at.x, at.y, at.z, TurretMod.ALPHA_NUKE_BOOM.get(), SoundSource.HOSTILE, 8F, 1F);
-            level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, at.x, at.y + 1, at.z, 8, 3, 1, 3, 0);
-            level.sendParticles(ParticleTypes.FLASH, at.x, at.y + 2, at.z, 4, 2, 1, 2, 0);
-            level.sendParticles(ParticleTypes.FLAME, at.x, at.y + 0.5, at.z, 220, 0.6, 0.3, 0.6, 0.6);
-            // a stem and a cap, no bigger than a few blocks
-            level.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, at.x, at.y + 3, at.z, 50, 0.5, 2, 0.5, 0.02);
-            level.sendParticles(ParticleTypes.LARGE_SMOKE, at.x, at.y + 6.5, at.z, 80, 2.5, 0.8, 2.5, 0.03);
             level.sendParticles(ParticleTypes.LAVA, at.x, at.y + 1, at.z, 50, 2.5, 0.5, 2.5, 0);
+            // The blast itself is drawn by each client: stay where it went off until that is over.
+            entityData.set(OFF, new Vector3f((float) (at.x - to[0]), (float) (at.y - to[1]), (float) (at.z - to[2])));
+            entityData.set(BLAST, true);
+            setPos(at);
         } else {
             level.sendParticles(ParticleTypes.EXPLOSION, at.x, at.y + 0.3, at.z, 2, 0.4, 0.3, 0.4, 0);
             level.sendParticles(ParticleTypes.FLAME, at.x, at.y + 0.2, at.z, 16, 0.2, 0.2, 0.2, 0.18);
             level.sendParticles(ParticleTypes.LARGE_SMOKE, at.x, at.y + 0.5, at.z, 6, 0.6, 0.4, 0.6, 0.02);
             level.playSound(null, at.x, at.y, at.z, TurretMod.ROCKET_EXPLODE.get(), SoundSource.HOSTILE, 2F, 0.9F);
+            discard();
         }
-        discard();
     }
 
     @Override

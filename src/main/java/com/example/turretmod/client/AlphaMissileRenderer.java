@@ -1,5 +1,6 @@
 package com.example.turretmod.client;
 
+import com.example.turretmod.AlphaFx;
 import com.example.turretmod.AlphaMissile;
 import com.example.turretmod.WarRig;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -26,6 +27,11 @@ public class AlphaMissileRenderer extends EntityRenderer<AlphaMissile> {
 
     @Override
     public void render(AlphaMissile missile, float yaw, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
+        if (missile.exploded()) {
+            AlphaRenderer.draw(AlphaFx.nuke(missile.blastAge() + partial), pose, buffers,
+                    entityRenderDispatcher.cameraOrientation(), 0F, 0xA000A0);
+            return;
+        }
         Vec3 way = missile.getDeltaMovement();
         if (way.lengthSqr() < 1e-6) return;
         pose.pushPose();

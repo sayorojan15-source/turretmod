@@ -150,6 +150,10 @@ public final class AlphaClient {
 
     public static void missile(AlphaMissile missile) {
         Level level = missile.level();
+        if (missile.exploded()) {
+            if (missile.blastAge() == 1) ArtilleryShake.add(missile.position(), 9F, 80, 45);
+            return;
+        }
         Vec3 move = missile.getDeltaMovement();
         for (int i = 0; i < 3; i++) {
             double k = i / 3.0;

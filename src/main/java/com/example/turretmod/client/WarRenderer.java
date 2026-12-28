@@ -266,8 +266,8 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
             float start = reach * i * 0.14F, wide = 14F + i * 12F;
             Effects.tongue(pose, buffers, 0, 0, start, reach * 0.4F, wide, time * (31F + i * 13F), 0);
         }
-        for (int i = 0; i < 30; i++) { // rolling puffs that travel down the stream
-            float at = Mth.frac(i / 30F + time * 0.09F);
+        for (int i = 0; i < 48; i++) { // rolling puffs that travel down the stream
+            float at = Mth.frac(i / 48F + time * 0.09F);
             float spread = at * 26F;
             Effects.sprite(pose, buffers, camera, (Effects.hash(i * 7) - 0.5F) * spread,
                     (Effects.hash(i * 13) - 0.5F) * spread, at * reach, 10F + at * 46F, i * 51F + time * 9F,

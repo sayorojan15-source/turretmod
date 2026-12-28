@@ -277,6 +277,60 @@ public final class AlphaFx {
         if (t < AlphaSpec.FLAME_TO) add(f, FLASH, from, 1.2F + 0.2F * sin(time * 7F), time * 61F, 1F, true);
     }
 
+    /** How long the warhead's blast is drawn, in ticks. */
+    public static final int NUKE_LIFE = 80;
+
+    /**
+     * The warhead going off, at the origin: a white flash, a fireball, two walls of dust racing out, and a
+     * mushroom cloud that climbs, burns down to smoke and thins away. Its own pieces only; age in ticks.
+     */
+    public static Frame nuke(float age) {
+        Frame f = new Frame(new ArrayList<>(), new ArrayList<>());
+        if (age < 0 || age >= NUKE_LIFE) return f;
+        float radius = AlphaSpec.NUKE_RADIUS, gone = WarRig.ramp(age, 52, NUKE_LIFE);
+        ground(f, SCORCH, 0, 0, radius * 2.3F, 15F, 1F - gone, false);
+        if (age < 6) add(f, FLASH, at(0, 2.5F, 0), 24F - age * 3F, age * 14F, 1F - age / 7F, true);
+        explosion(f, at(0, 2F, 0), age, 5.5F, 14, 307);
+        dustRing(f, 0, 0, age, 34, radius * 1.7F, 60, 311);
+        dustRing(f, 0, 0, age - 5, 34, radius * 1.1F, 40, 331);
+        debris(f, at(0, 0.5F, 0), age, 0.55F, 48, 347);
+        for (int i = 0; i < 40; i++) { // embers thrown high
+            float a = hash(i + 401) * TAU, out = (0.15F + 0.3F * hash(i + 443)) * age, up = 0.4F + 0.5F * hash(i + 487);
+            float y = 1F + up * age - 0.018F * age * age;
+            if (age < 36 && y > 0) add(f, SPARK, at(cos(a) * out, y, sin(a) * out), 0.7F, i * 50F + age * 20F, 1F - age / 36F, true);
+        }
+        // the mushroom: it climbs fast, then slows
+        float climb = 1F - (float) Math.pow(1F - Math.min(1F, age / 55F), 2), top = 2F + 11F * climb;
+        float grown = WarRig.ramp(age, 2, 16);
+        for (int i = 0; i < 18; i++) { // the stem, always rising
+            float k = frac(i / 18F + age * 0.025F);
+            puff(f, at(sin(i * 2.4F) * 0.7F, 0.6F + k * (top - 1.5F), cos(i * 2.4F) * 0.7F), 2.6F * grown, age + k * 8F,
+                    i * 90F, gone);
+        }
+        for (int ring = 0; ring < 2; ring++) { // the cap, rolling over on itself
+            int n = ring == 0 ? 16 : 9;
+            for (int i = 0; i < n; i++) {
+                float a = i * TAU / n + ring * 0.4F + age * 0.004F, roll = age * 0.09F + i * 1.7F;
+                float wide = (ring == 0 ? 1.5F + 3.8F * climb : 0.6F + 1.9F * climb) + cos(roll) * 0.45F;
+                float y = top + ring * 1.7F + sin(roll) * 0.5F;
+                puff(f, at(cos(a) * wide, y, sin(a) * wide), (3.4F - ring * 0.3F) * grown * (0.7F + 0.5F * climb),
+                        age + ring * -5F, i * 90F + age, gone);
+            }
+        }
+        return f;
+    }
+
+    /** One lump of the cloud: burning at first, then darkening, then pale smoke thinning out. */
+    private static void puff(Frame f, float[] c, float size, float age, float roll, float gone) {
+        if (age < 34) {
+            add(f, BOOM + Math.max(1, Math.min(5, (int) (age / 7F) + 1)), c, size, roll, 1F, age < 24);
+        } else {
+            add(f, BOOM + 5, c, size, roll, 1F - WarRig.ramp(age, 34, 60), false);
+            add(f, SMOKE + Math.min(3, (int) (gone * 4F)), c, size * (1F + 0.3F * gone), roll,
+                    WarRig.ramp(age, 34, 48) * (1F - gone), false);
+        }
+    }
+
     /** The space splitting open before it arrives. age counts from the start of the warp. */
     public static Frame warp(float age) {
         Frame f = new Frame(new ArrayList<>(), new ArrayList<>());
