@@ -6,8 +6,8 @@ package com.example.turretmod;
  * No Minecraft types.
  */
 public final class WarAnim {
-    /** Half a walk cycle's foot travel, in model pixels. */
-    public static final float STRIDE = 22F, LIFT = 10F;
+    /** Half a walk cycle's foot travel in model pixels, at a stroll and at full pace, and how high a foot lifts. */
+    public static final float STRIDE = 22F, LONG_STRIDE = 30F, LIFT = 10F;
 
     /** How high the ground is under a spot in the machine's own frame, in pixels above its feet. */
     public interface Ground {
@@ -15,7 +15,7 @@ public final class WarAnim {
     }
 
     public WarRig.Pose now = new WarRig.Pose(), old = new WarRig.Pose();
-    private float phase, amount;
+    private float phase, amount, stride = STRIDE;
     private final float[] under = new float[2];
     private boolean started, stepped;
 
@@ -35,18 +35,24 @@ public final class WarAnim {
     }
 
     /**
-     * blocks is the distance walked this tick, turned the degrees turned, head how far the head looks off
+     * blocks is the distance walked this tick (below nothing when backing away), turned the degrees turned, head how far the head looks off
      * the body, since the ticks after touchdown (negative in the air).
      */
     public void tick(float blocks, float turned, float head, float since, int action, float actionAge,
                      float elevation, float time, Ground ground) {
         WarRig.Pose p = new WarRig.Pose();
         boolean landed = since >= 0;
-        float moving = landed ? Math.min(1F, (blocks * 16F + Math.abs(turned) * 0.25F) / 0.9F) : 0F;
+        float moving = landed ? Math.min(1F, (Math.abs(blocks) * 16F + Math.abs(turned) * 0.25F) / 0.9F) : 0F;
         amount += (moving - amount) * 0.25F;
         float before = phase;
-        phase = wrap(phase + (blocks * 16F + Math.abs(turned) * 0.25F) / (2F * STRIDE));
-        if (amount > 0.4F && (phase < before || before < 0.5F && phase >= 0.5F)) stepped = true;
+        // Faster walking takes longer strides rather than only quicker ones, so it never patters.
+        float pace = Math.max(0F, Math.min(1F, (blocks - 0.09F) / 0.08F));
+        stride += (mix(STRIDE, LONG_STRIDE, pace) - stride) * 0.15F;
+        boolean back = blocks < 0F; // the same cycle run the other way, so backing off does not moonwalk
+        phase = wrap(phase + (blocks * 16F + (back ? -0.25F : 0.25F) * Math.abs(turned)) / (2F * stride));
+        float low = Math.min(before, phase), high = Math.max(before, phase);
+        boolean footDown = high - low > 0.5F || low < 0.5F && high >= 0.5F;
+        if (amount > 0.4F && footDown) stepped = true;
 
         float swing = (float) Math.sin(2 * Math.PI * phase) * amount;
         p.hip += -1.8F * (float) Math.cos(4 * Math.PI * phase) * amount; // low as a foot lands
@@ -59,10 +65,10 @@ public final class WarAnim {
         for (int i = 0; i < 2; i++) {
             float at = wrap(phase + i * 0.5F), z, y = 0F;
             if (at < 0.5F) {
-                z = STRIDE * (0.5F - 2F * at);          // planted: goes back exactly as fast as the body goes on
+                z = stride * (0.5F - 2F * at);          // planted: goes back exactly as fast as the body goes on
             } else {
                 float q = (at - 0.5F) * 2F;
-                z = STRIDE * (q * q * (3 - 2 * q) - 0.5F);
+                z = stride * (q * q * (3 - 2 * q) - 0.5F);
                 y = LIFT * (float) Math.sin(Math.PI * q);
             }
             p.ankle[i][2] += z * amount;

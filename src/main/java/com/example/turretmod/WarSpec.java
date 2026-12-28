@@ -3,11 +3,12 @@ package com.example.turretmod;
 /** Numbers and timing for War Machine X. No Minecraft types, so it can be tested alone. */
 public final class WarSpec {
     // arrival
-    // The call-down, in ticks from the beacon landing: "we have your coordinates", then the startup voiceline
-    // (which carries the music's intro), then the drop. The fall lasts exactly from the top of the theme to its
-    // beat drop, so the drop, the touchdown and "War Machine online" all land on LANDED.
-    public static final int COORDS_AT = 5, INTRO_AT = 32, INTRO_LENGTH = 235;
-    public static final int COUNTDOWN = 268, FALL = 59, SETTLE = 40;
+    // The call-down, in ticks from the beacon landing: "we have your coordinates", then the startup voiceline,
+    // which runs straight on into the theme. It falls while the voiceline is finishing and lands on the beat
+    // drop, INTRO_DROP ticks into that recording, where it also says "War Machine online".
+    public static final int COORDS_AT = 5, INTRO_AT = 32, INTRO_DROP = 236;
+    public static final int FALL = 40, SETTLE = 40;
+    public static final int COUNTDOWN = INTRO_AT + INTRO_DROP - FALL;
     public static final int LANDED = COUNTDOWN + FALL, READY = LANDED + SETTLE;
     public static final float DROP = 60F;
     public static final float LANDING_DAMAGE = 40F, LANDING_RADIUS = 9F;
@@ -17,13 +18,14 @@ public final class WarSpec {
     // abilities
     public static final int NONE = 0, FLAME = 1, PUNCH = 2, STOMP = 3, ROCKETS = 4, RAIL = 5, COUNT = 6;
     private static final int[] DURATION = {0, 80, 52, 44, 48, 44};
-    private static final int[] COOLDOWN = {0, 0, 200, 400, 900, 1200};
+    private static final int[] COOLDOWN = {0, 0, 200, 300, 900, 1200};
 
     public static final float FLAME_RANGE = 16F, FLAME_CONE = 0.9F, FLAME_DAMAGE = 9F;
     public static final int FLAME_EVERY = 5, FLAME_FROM = 8;
     public static final float PUNCH_REACH = 5F, PUNCH_DAMAGE = 70F, PUNCH_KNOCKBACK = 4.2F, PUNCH_LIFT = 1.25F;
     public static final int PUNCH_HIT = 21;
     public static final float STOMP_RADIUS = 9F, STOMP_DAMAGE = 45F;
+    public static final float STOMP_KNOCKBACK = 1.1F, STOMP_LIFT = 0.25F;
     public static final int STOMP_HIT = 17, SLOW_TICKS = 120, SLOW_LEVEL = 3;
     public static final float ROCKET_DAMAGE = 40F, ROCKET_MIN = 6F, ROCKET_RANGE = 40F;
     public static final int ROCKET_COUNT = 4, ROCKET_FIRST = 10, ROCKET_GAP = 6;
@@ -31,6 +33,10 @@ public final class WarSpec {
     public static final float RAIL_WORTH = 20F; // does not spend the railguns on anything weaker
     public static final int RAIL_FIRE = 2, RAIL_GAP = 10; // no charge: it fires as soon as it faces
     public static final float SLUG_SPEED = 3.5F;
+
+    // movement and self-preservation
+    public static final double SPEED = 0.28, BACK_SPEED = 0.15;
+    public static final float SPACE = 6F, LOW_HEALTH = 0.35F;
 
     // voice lines: no line starts over another, and each waits its own time before it is heard again
     public static final int VO_PUNCH = 0, VO_STOMP = 1, VO_BURN = 2, VO_HURT = 3, VO_LINES = 4;

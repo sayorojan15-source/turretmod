@@ -14,6 +14,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -32,6 +34,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -81,12 +84,16 @@ public class WarMachine extends PathfinderMob {
     public WarMachine(EntityType<? extends WarMachine> type, Level level) {
         super(type, level);
         setPersistenceRequired();
+        // It does not walk into what would cook it.
+        setPathfindingMalus(PathType.LAVA, -1F);
+        setPathfindingMalus(PathType.DAMAGE_FIRE, -1F);
+        setPathfindingMalus(PathType.DANGER_FIRE, 16F);
     }
 
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, WarSpec.HEALTH)
-                .add(Attributes.MOVEMENT_SPEED, 0.2)
+                .add(Attributes.MOVEMENT_SPEED, WarSpec.SPEED)
                 .add(Attributes.FOLLOW_RANGE, 64)
                 // The most the game allows: armour stops at 30, and with full toughness that takes 80% off hits.
                 .add(Attributes.ARMOR, 30)
@@ -190,7 +197,9 @@ public class WarMachine extends PathfinderMob {
         }
         if (level().isClientSide) {
             double yaw = Math.toRadians(yBodyRot), sin = Math.sin(yaw), cos = Math.cos(yaw);
-            anim.tick((float) Math.hypot(getX() - xo, getZ() - zo), Mth.wrapDegrees(yBodyRot - yBodyRotO),
+            float walked = (float) Math.hypot(getX() - xo, getZ() - zo);
+            if ((getZ() - zo) * cos - (getX() - xo) * sin < -0.01) walked = -walked; // backing away
+            anim.tick(walked, Mth.wrapDegrees(yBodyRot - yBodyRotO),
                     Mth.wrapDegrees(yHeadRot - yBodyRot), age - WarSpec.LANDED, action(), actionClock, elevation(),
                     tickCount, (x, z) -> (float) ((floor(getX() + (x * cos - z * sin) / 16.0,
                             getZ() + (x * sin + z * cos) / 16.0, getY()) - getY()) * 16));
@@ -253,11 +262,14 @@ public class WarMachine extends PathfinderMob {
         for (int i = 1; i < cooldowns.length; i++) if (cooldowns[i] > 0) cooldowns[i]--;
 
         if (target != null && (!target.isAlive() || !isEnemy(target))) target = null;
-        if (tickCount % 10 == 0 && action() == WarSpec.NONE) target = findTarget();
-        if (target == null && tickCount % 10 == 0) target = findTarget();
+        // Looks again often, and mid-ability too when something has got right up to it.
+        if (tickCount % 5 == 0 && (action() == WarSpec.NONE || action() == WarSpec.FLAME || target == null)) {
+            target = findTarget();
+        }
         if (tickCount % 20 == 0) {
             drawAggro(level);
-            if (target == null && getHealth() < getMaxHealth() && hurtTime == 0) heal(4F);
+            // Repairs itself whenever it has some breathing room.
+            if (getHealth() < getMaxHealth() && hurtTime == 0 && around(8F).isEmpty()) heal(12F);
             if (warned && getHealth() > getMaxHealth() * 0.8F) warned = false;
         }
 
@@ -274,17 +286,68 @@ public class WarMachine extends PathfinderMob {
         getLookControl().setLookAt(target, 10F, 30F);
         List<Mob> close = around(WarSpec.STOMP_RADIUS);
         double nearest = close.stream().mapToDouble(this::distanceTo).min().orElse(distance);
+        boolean low = getHealth() < getMaxHealth() * WarSpec.LOW_HEALTH;
         int next = sees || !close.isEmpty()
                 ? WarSpec.choose(cooldowns, distance, nearest, close.size(), target.getMaxHealth()) : WarSpec.NONE;
+        // Badly hurt or hemmed in, it clears the space first.
+        if (cooldowns[WarSpec.STOMP] <= 0 && nearest <= WarSpec.STOMP_RADIUS - 1 && (low || close.size() >= 4)) {
+            next = WarSpec.STOMP;
+        }
         if (next != WarSpec.NONE) {
             // The stomp hits all round; everything else waits until the body has come round to the target.
             float within = next == WarSpec.PUNCH ? WarSpec.AIM_MELEE : WarSpec.AIM_RANGED;
             if (next == WarSpec.STOMP || face(target.position(), within)) begin(level, next);
-        } else if (!sees || distance > WarSpec.FLAME_RANGE - 3) {
-            if (tickCount % 10 == 0) getNavigation().moveTo(target, 1.0);
-        } else {
-            getNavigation().stop();
+            else keepDistance();
+        } else if (!keepDistance()) {
+            if (!sees || distance > WarSpec.FLAME_RANGE - 3) {
+                if (tickCount % 10 == 0) getNavigation().moveTo(target, 1.0);
+            } else {
+                getNavigation().stop();
+                face(target.position(), 5F);
+            }
         }
+    }
+
+    /**
+     * Backs away from whatever is crowding it, still facing the fight. It gives more room when badly hurt or
+     * from a creeper. True while it is doing so.
+     */
+    private boolean keepDistance() {
+        boolean low = getHealth() < getMaxHealth() * WarSpec.LOW_HEALTH;
+        float space = low ? WarSpec.SPACE * 2 : WarSpec.SPACE;
+        Vec3 push = Vec3.ZERO;
+        for (Mob mob : around(space + 3)) {
+            float wants = mob instanceof Creeper ? space + 3 : space;
+            // Something it is about to punch is left where it is.
+            if (distanceTo(mob) > wants || !low && !(mob instanceof Creeper) && cooldowns[WarSpec.PUNCH] <= 0) continue;
+            Vec3 from = position().subtract(mob.position()).multiply(1, 0, 1);
+            if (from.lengthSqr() > 0.01) push = push.add(from.normalize().scale(1.0 / Math.max(1, from.length())));
+        }
+        if (push.lengthSqr() < 1.0E-4 || !onGround()) return false;
+        Vec3 way = push.normalize();
+        // Straight back if that is safe, otherwise round to one side or the other.
+        for (float turn : new float[]{0F, 50F, -50F, 95F, -95F}) {
+            Vec3 step = way.yRot(turn * Mth.DEG_TO_RAD);
+            if (!safe(position().add(step.scale(2.0)))) continue;
+            getNavigation().stop();
+            setDeltaMovement(step.x * WarSpec.BACK_SPEED, getDeltaMovement().y, step.z * WarSpec.BACK_SPEED);
+            if (target != null) turnTowards(yawTo(target.position()), 9F);
+            return true;
+        }
+        return false;
+    }
+
+    /** Room to stand there, ground within a short drop, no lava or fire, and not too far from where it was called. */
+    private boolean safe(Vec3 at) {
+        if (home != null && at.distanceToSqr(Vec3.atCenterOf(home)) > LEASH * LEASH) return false;
+        if (!level().noCollision(this, getBoundingBox().move(at.subtract(position())).move(0, 1.2, 0))) return false;
+        BlockPos pos = BlockPos.containing(at.x, at.y + 0.1, at.z);
+        for (int down = 0; down <= 3; down++) {
+            BlockState state = level().getBlockState(pos.below(down));
+            if (state.getFluidState().is(FluidTags.LAVA) || state.is(BlockTags.FIRE)) return false;
+            if (!state.getCollisionShape(level(), pos.below(down)).isEmpty()) return true;
+        }
+        return false;
     }
 
     /** Turns the whole body towards a point when standing; true once near enough to start. */
@@ -348,8 +411,10 @@ public class WarMachine extends PathfinderMob {
             yHeadRot = yBodyRot = getYRot();
         }
         if (action == WarSpec.FLAME) {
-            if (target != null && distanceTo(target) > 6) getNavigation().moveTo(target, 0.6);
-            else getNavigation().stop();
+            if (!keepDistance()) {
+                if (target != null && distanceTo(target) > WarSpec.FLAME_RANGE - 5) getNavigation().moveTo(target, 0.7);
+                else getNavigation().stop();
+            }
             boolean alight = t >= WarSpec.FLAME_FROM && t < WarSpec.duration(action) - 8
                     && onTarget(WarSpec.AIM_FLAME) && distanceTo(target) <= WarSpec.FLAME_RANGE + 1;
             boolean was = firing();
@@ -451,11 +516,12 @@ public class WarMachine extends PathfinderMob {
         dust(level, at.x, at.y, at.z, 2.0, 30);
     }
 
-    /** Heavy damage and Slowness, but nothing is thrown. */
+    /** Heavy damage, Slowness and a small shove. */
     private void stomp(ServerLevel level) {
         for (Mob mob : around(WarSpec.STOMP_RADIUS)) {
             strike(mob, damageSources().indirectMagic(this, this), WarSpec.STOMP_DAMAGE);
             mob.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, WarSpec.SLOW_TICKS, WarSpec.SLOW_LEVEL), this);
+            shove(mob, WarSpec.STOMP_KNOCKBACK, WarSpec.STOMP_LIFT);
         }
         level.playSound(null, getX(), getY(), getZ(), TurretMod.WAR_LAND.get(), SoundSource.BLOCKS, 3F, 1.35F);
         BlockState below = level.getBlockState(BlockPos.containing(getX(), getY() - 0.5, getZ()));
@@ -530,7 +596,7 @@ public class WarMachine extends PathfinderMob {
                 || mob instanceof BehemothTank || mob instanceof WarMachine || mob instanceof TurretHull
                 || !mob.isAlive() || mob.isInvulnerable()) return false;
         TargetMode group = TargetMode.of(mob);
-        if (group == TargetMode.HOSTILE) return true;
+        if (group == TargetMode.HOSTILE || mob == getLastHurtByMob()) return true;
         return group == TargetMode.NEUTRAL && (mob.getTarget() instanceof Player || mob.getTarget() == this
                 || mob.getTarget() instanceof Soldier);
     }
@@ -550,8 +616,24 @@ public class WarMachine extends PathfinderMob {
         return level().getEntitiesOfClass(Mob.class, getBoundingBox().inflate(range, 16, range), mob -> isEnemy(mob)
                         && distanceTo(mob) <= range
                         && (home == null || mob.distanceToSqr(Vec3.atCenterOf(home)) < (LEASH + range) * (LEASH + range)))
-                .stream().sorted(Comparator.comparingDouble((Mob mob) -> distanceToSqr(mob))).limit(12)
+                .stream().sorted(Comparator.comparingDouble(this::urgency)).limit(12)
                 .filter(this::sees).findFirst().orElse(null);
+    }
+
+    /** Lower is dealt with first: near things, then more so whatever is hurting it or about to. */
+    private double urgency(Mob mob) {
+        double score = distanceTo(mob);
+        if (mob == getLastHurtByMob()) score -= 12;
+        if (mob.getTarget() == this) score -= 4;
+        if (mob instanceof Creeper creeper && creeper.getSwellDir() > 0) score -= 20;
+        if (mob == target) score -= 3; // does not dither between two alike
+        return score;
+    }
+
+    /** Sealed: it cannot drown. */
+    @Override
+    protected int decreaseAirSupply(int air) {
+        return air;
     }
 
     private void drawAggro(ServerLevel level) {
