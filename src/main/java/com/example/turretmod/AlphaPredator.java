@@ -30,7 +30,9 @@ import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
-import net.minecraft.world.entity.animal.IronGolem;
+import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.EnderMan;
+import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -49,8 +51,7 @@ import java.util.function.Consumer;
  * Alpha Predator, the boss SOS ALPHA calls in. The server runs one ability at a time and applies its damage;
  * each client animates it from the synced ability and the tick it began.
  *
- * By default it is hostile: it fights players, their units and turrets. Called while sneaking it is an ally
- * instead, and fights hostile mobs.
+ * It is always on the players' side: it fights hostile mobs and never hurts a player, their units or turrets.
  */
 public class AlphaPredator extends PathfinderMob {
     private static final EntityDataAccessor<Integer> SPAWNED = id(EntityDataSerializers.INT);
@@ -58,7 +59,6 @@ public class AlphaPredator extends PathfinderMob {
     private static final EntityDataAccessor<Integer> STARTED = id(EntityDataSerializers.INT);
     private static final EntityDataAccessor<Vector3f> AIM = id(EntityDataSerializers.VECTOR3);
     private static final EntityDataAccessor<Boolean> CRUSHED = id(EntityDataSerializers.BOOLEAN);
-    private static final EntityDataAccessor<Boolean> ALLY = id(EntityDataSerializers.BOOLEAN);
 
     private static <T> EntityDataAccessor<T> id(EntityDataSerializer<T> serializer) {
         return SynchedEntityData.defineId(AlphaPredator.class, serializer);
@@ -74,7 +74,7 @@ public class AlphaPredator extends PathfinderMob {
     private final ServerBossEvent bar = new ServerBossEvent(Component.translatable("entity.turretmod.alpha_predator"),
             BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.NOTCHED_10);
     private final Set<Integer> swept = new HashSet<>();
-    private LivingEntity target, grudge;
+    private LivingEntity target;
     private Vec3 leapFrom, leapTo;
     private double leapHeight;
     private int gap, stuck;
@@ -102,7 +102,7 @@ public class AlphaPredator extends PathfinderMob {
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, AlphaSpec.HEALTH)
-                .add(Attributes.MOVEMENT_SPEED, 0.21)
+                .add(Attributes.MOVEMENT_SPEED, 0.15)
                 .add(Attributes.FOLLOW_RANGE, 64)
                 .add(Attributes.ARMOR, 20)
                 .add(Attributes.ARMOR_TOUGHNESS, 8)
@@ -118,7 +118,6 @@ public class AlphaPredator extends PathfinderMob {
         builder.define(STARTED, 0);
         builder.define(AIM, new Vector3f(0, 2, 10));
         builder.define(CRUSHED, false);
-        builder.define(ALLY, false);
     }
 
     @Override
@@ -127,16 +126,14 @@ public class AlphaPredator extends PathfinderMob {
     }
 
     /** Starts the warp at a spot on the ground. */
-    public void call(Vec3 ground, float yaw, boolean ally) {
+    public void call(Vec3 ground, float yaw) {
         entityData.set(SPAWNED, (int) level().getGameTime());
-        entityData.set(ALLY, ally);
         moveTo(ground.x, ground.y, ground.z, yaw, 0F);
         yBodyRot = yHeadRot = yaw;
         setHealth(AlphaSpec.HEALTH);
         // A first breath before the heaviest attacks.
         cooldowns[AlphaSpec.SLAM] = 240;
         cooldowns[AlphaSpec.BEAM] = 160;
-        cooldowns[AlphaSpec.THRUST] = 200;
     }
 
     /** Ticks since the warp began. The client counts for itself, so clock corrections cannot stutter it. */
@@ -150,7 +147,6 @@ public class AlphaPredator extends PathfinderMob {
     public int action() { return entityData.get(ACTION); }
     public Vector3f aim() { return entityData.get(AIM); }
     public boolean crushed() { return entityData.get(CRUSHED); }
-    public boolean ally() { return entityData.get(ALLY); }
 
     public float actionAge(float partial) {
         if (level().isClientSide) return actionClock + partial;
@@ -214,6 +210,7 @@ public class AlphaPredator extends PathfinderMob {
         }
         if (gap > 0) gap--;
         if (target != null && !valid(target)) target = null;
+        if (tickCount % 20 == 0) drawAggro(level);
         if (target == null || tickCount % 20 == 0) target = findTarget();
         if (target == null) {
             getNavigation().stop();
@@ -355,8 +352,8 @@ public class AlphaPredator extends PathfinderMob {
                 if (t > AlphaSpec.SWEEP_FROM && t <= AlphaSpec.SWEEP_TO) sweep(level, t);
             }
             case AlphaSpec.SLAM -> {
-                if (t == AlphaSpec.SLAM_PLANT) dust(level, muzzle(t), 2, 60);
-                if (t == AlphaSpec.SLAM_BOOM) slam(level, muzzle(AlphaSpec.SLAM_PLANT + 4));
+                if (t == AlphaSpec.SLAM_PLANT) dust(level, drum(t), 2, 60);
+                if (t == AlphaSpec.SLAM_BOOM) slam(level, drum(AlphaSpec.SLAM_PLANT + 4));
             }
             case AlphaSpec.CHEST -> {
                 if (t == AlphaSpec.CHEST_BOOM) chest(level);
@@ -392,8 +389,8 @@ public class AlphaPredator extends PathfinderMob {
         return pose;
     }
 
-    private Vec3 muzzle(int t) {
-        return world(AlphaRig.muzzle(pose(t)));
+    private Vec3 drum(int t) {
+        return world(AlphaRig.drum(pose(t)));
     }
 
     /** A flat direction, so many degrees to its left of where the body faces. */
@@ -446,7 +443,7 @@ public class AlphaPredator extends PathfinderMob {
         Vec3 to = target != null && target.isAlive() ? target.position() : aimPoint();
         double distance = from.distanceTo(to);
         AlphaMissile missile = new AlphaMissile(TurretMod.ALPHA_MISSILE.get(), level);
-        missile.launch(this, from, to, 3 + distance * 0.18, Mth.clamp(10 + (int) (distance * 0.3), 14, 26), true);
+        missile.launch(this, from, to, 3 + distance * 0.2, Mth.clamp(14 + (int) (distance * 0.4), 18, 36), true);
         level.addFreshEntity(missile);
     }
 
@@ -457,7 +454,7 @@ public class AlphaPredator extends PathfinderMob {
     }
 
     private Vec3 eyes() {
-        return position().add(heading(0).scale(1.2)).add(0, 88 * AlphaSpec.SCALE / 16.0, 0);
+        return position().add(heading(0).scale(1.2)).add(0, 90.6 * AlphaSpec.SCALE / 16.0, 0);
     }
 
     /** One pulse of the locked beam. */
@@ -529,9 +526,9 @@ public class AlphaPredator extends PathfinderMob {
         Vec3 from = position();
         for (int i = 0; i < 16; i++) {
             Vec3 wanted;
-            if (at != null) { // to a firing position about twelve blocks from the target
+            if (at != null) { // right up to the target, on the near side of it
                 double a = Math.atan2(from.z - at.getZ(), from.x - at.getX()) + (random.nextDouble() - 0.5) * (1 + i * 0.3);
-                double r = 10 + random.nextDouble() * 6;
+                double r = 5 + random.nextDouble() * 3 + i * 0.4;
                 wanted = new Vec3(at.getX() + Math.cos(a) * r, at.getY(), at.getZ() + Math.sin(a) * r);
             } else {
                 double a = random.nextDouble() * Math.PI * 2;
@@ -540,8 +537,8 @@ public class AlphaPredator extends PathfinderMob {
             Vec3 flat = wanted.subtract(from);
             if (flat.horizontalDistance() > 40) wanted = from.add(flat.scale(40 / flat.horizontalDistance()));
             Vec3 floor = floor(wanted);
-            if (floor == null || floor.distanceToSqr(from) < 25) continue;
-            for (double height : new double[]{6, 10, 16}) {
+            if (floor == null || floor.distanceToSqr(from) < 36) continue;
+            for (double height : new double[]{5, 9, 14, 20}) {
                 if (clearArc(from, floor, height)) {
                     leapFrom = from;
                     leapTo = floor;
@@ -563,8 +560,11 @@ public class AlphaPredator extends PathfinderMob {
             pos.set(Mth.floor(near.x), Mth.floor(near.y) + dy, Mth.floor(near.z));
             if (!level().isLoaded(pos)) return null;
             if (level().getBlockState(pos).getCollisionShape(level(), pos).isEmpty()) continue;
-            Vec3 spot = new Vec3(near.x, pos.getY() + 1, near.z);
-            return level().noCollision(this, getDimensions(getPose()).makeBoundingBox(spot)) ? spot : null;
+            for (int up = 1; up <= 3; up++) { // it is wide: stand on whatever is highest under it
+                Vec3 spot = new Vec3(near.x, pos.getY() + up, near.z);
+                if (level().noCollision(this, getDimensions(getPose()).makeBoundingBox(spot))) return spot;
+            }
+            return null;
         }
         return null;
     }
@@ -574,7 +574,8 @@ public class AlphaPredator extends PathfinderMob {
     }
 
     private boolean clearArc(Vec3 from, Vec3 to, double height) {
-        for (int i = 1; i <= 24; i++) {
+        // The ends are left out: brushing the ground it takes off from or lands on must not forbid the jump.
+        for (int i = 4; i <= 20; i++) {
             AABB box = getDimensions(getPose()).makeBoundingBox(arc(from, to, height, i / 24.0).add(0, 0.05, 0));
             if (!level().noCollision(this, box)) return false;
         }
@@ -634,18 +635,23 @@ public class AlphaPredator extends PathfinderMob {
 
     // ---------------- who is who ----------------
 
+    /** Hostile mobs, and anything else that has turned on a player or on it. Never a player or their own. */
     public boolean isEnemy(LivingEntity other) {
         if (other == this || !other.isAlive() || other.isInvulnerable()) return false;
-        if (other instanceof Player player) return !ally() && !player.isCreative() && !player.isSpectator();
         if (!(other instanceof Mob mob) || mob instanceof AlphaPredator) return false;
-        if (ally()) {
-            TargetMode group = TargetMode.of(mob);
-            return group == TargetMode.HOSTILE || group == TargetMode.NEUTRAL && mob.getTarget() != null
-                    && (mob.getTarget() instanceof Player || mob.getTarget() == this);
+        TargetMode group = TargetMode.of(mob);
+        return group == TargetMode.HOSTILE || group == TargetMode.NEUTRAL && mob.getTarget() != null
+                && (mob.getTarget() instanceof Player || mob.getTarget() == this);
+    }
+
+    /** Monsters with nothing better to do come for it, so that it can stand between them and the players. */
+    private void drawAggro(ServerLevel level) {
+        for (Monster monster : level.getEntitiesOfClass(Monster.class, getBoundingBox().inflate(16))) {
+            if (monster.getTarget() == null && !(monster instanceof Creeper) && !(monster instanceof EnderMan)
+                    && TargetMode.of(monster) == TargetMode.HOSTILE && monster.hasLineOfSight(this)) {
+                monster.setTarget(this);
+            }
         }
-        return mob instanceof Soldier || mob instanceof DropTrooper || mob instanceof WarStrider
-                || mob instanceof BehemothTank || mob instanceof WarMachine || mob instanceof TurretHull
-                || mob instanceof IronGolem || mob == grudge || mob.getTarget() == this;
     }
 
     private List<LivingEntity> around(Vec3 at, float radius) {
@@ -663,12 +669,12 @@ public class AlphaPredator extends PathfinderMob {
                 .getType() == HitResult.Type.MISS;
     }
 
-    /** Players first, then whatever is nearest that it can see. */
+    /** Whatever is nearest that it can see. */
     private LivingEntity findTarget() {
         LivingEntity best = null;
         double score = Double.MAX_VALUE;
         for (LivingEntity other : level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(64, 24, 64), this::valid)) {
-            double value = distanceTo(other) * (other instanceof Player ? 0.5 : 1) + (sees(other) ? 0 : 100)
+            double value = distanceTo(other) + (sees(other) ? 0 : 100)
                     - (other == target ? 4 : 0);
             if (value < score) {
                 score = value;
@@ -685,11 +691,10 @@ public class AlphaPredator extends PathfinderMob {
         if (source.getEntity() == this) return false;
         boolean force = source.is(DamageTypeTags.BYPASSES_INVULNERABILITY); // the kill command still works
         if (!force && (arriving() && !level().isClientSide || action() == AlphaSpec.CRUSH || crushDue)) return false;
-        if (ally() && source.getEntity() instanceof Player player && !player.isCreative()) return false;
+        if (source.getEntity() instanceof Player player && !player.isCreative()) return false;
         forced = force;
         boolean taken = super.hurt(source, amount);
         forced = false;
-        if (taken && source.getEntity() instanceof LivingEntity attacker) grudge = attacker;
         return taken;
     }
 
@@ -794,7 +799,6 @@ public class AlphaPredator extends PathfinderMob {
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putBoolean("Crushed", crushed() && action() != AlphaSpec.CRUSH);
-        tag.putBoolean("Ally", ally());
         tag.putInt("Spawned", entityData.get(SPAWNED));
     }
 
@@ -802,7 +806,6 @@ public class AlphaPredator extends PathfinderMob {
     public void readAdditionalSaveData(CompoundTag tag) {
         // Read before the health is, so a saved Core Crush is not triggered a second time.
         entityData.set(CRUSHED, tag.getBoolean("Crushed"));
-        entityData.set(ALLY, tag.getBoolean("Ally"));
         entityData.set(SPAWNED, tag.getInt("Spawned"));
         super.readAdditionalSaveData(tag);
     }

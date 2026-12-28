@@ -17,7 +17,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
 
-/** SOS ALPHA: point at open ground and Alpha Predator warps in there. Sneaking calls it as an ally. */
+/** SOS ALPHA: point at open ground and Alpha Predator warps in there. It fights on your side. */
 public class SosAlphaItem extends Item {
     private static final double REACH = 48;
 
@@ -47,7 +47,7 @@ public class SosAlphaItem extends Item {
                 room = level.getBlockState(at).getCollisionShape(level, at).isEmpty();
             }
             if (!room) return refuse(level, player, stack, "message.turretmod.alpha_blocked");
-            alpha.call(ground, player.getYRot() + 180F, player.isShiftKeyDown());
+            alpha.call(ground, player.getYRot() + 180F);
             level.addFreshEntity(alpha);
             level.playSound(null, ground.x, ground.y + 3, ground.z, TurretMod.ALPHA_WARP.get(), SoundSource.HOSTILE, 6F, 1F);
             player.getCooldowns().addCooldown(this, 600);
@@ -64,6 +64,5 @@ public class SosAlphaItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         lines.add(Component.translatable("item.turretmod.sos_alpha.tip"));
-        lines.add(Component.translatable("item.turretmod.sos_alpha.tip_ally"));
     }
 }

@@ -13,7 +13,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
-/** A rocket or the red warhead, nose first along its flight. */
+/** A rocket, nose first along its flight, or the warhead tumbling end over end like a thrown stick. */
 public class AlphaMissileRenderer extends EntityRenderer<AlphaMissile> {
     public AlphaMissileRenderer(EntityRendererProvider.Context context) {
         super(context);
@@ -31,12 +31,12 @@ public class AlphaMissileRenderer extends EntityRenderer<AlphaMissile> {
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees((float) (Mth.atan2(way.x, way.z) * Mth.RAD_TO_DEG)));
         pose.mulPose(Axis.XP.rotationDegrees((float) (-Mth.atan2(way.y, way.horizontalDistance()) * Mth.RAD_TO_DEG)));
-        float size = missile.nuke() ? 1.6F : 1.1F;
+        if (missile.nuke()) pose.mulPose(Axis.XP.rotationDegrees((missile.tickCount + partial) * 34F));
+        float size = missile.nuke() ? 1.45F : 1.1F;
         pose.scale(size, size, size);
         AlphaRenderer.part(missile.nuke() ? "nuke" : "rocket", WarRig.identity(), pose.last(),
-                buffers.getBuffer(RenderType.entityCutoutNoCull(AlphaRenderer.TEXTURE)), 0xF000F0, OverlayTexture.NO_OVERLAY);
-        Effects.tongue(pose, buffers, 0, 0, missile.nuke() ? -46F : -22F, missile.nuke() ? 28F : 16F,
-                missile.nuke() ? 14F : 7F, missile.tickCount * 41F, 0);
+                buffers.getBuffer(RenderType.entityCutoutNoCull(AlphaRenderer.TEXTURE)), light, OverlayTexture.NO_OVERLAY);
+        if (!missile.nuke()) Effects.tongue(pose, buffers, 0, 0, -22F, 16F, 7F, missile.tickCount * 41F, 0);
         pose.popPose();
         super.render(missile, yaw, partial, pose, buffers, light);
     }

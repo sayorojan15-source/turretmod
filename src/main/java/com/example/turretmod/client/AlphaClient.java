@@ -9,7 +9,6 @@ import net.minecraft.client.resources.sounds.EntityBoundSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
@@ -21,7 +20,6 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ViewportEvent;
-import org.joml.Vector3f;
 
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -69,8 +67,9 @@ public final class AlphaClient {
             if (heard.sound != null) mc.getSoundManager().stop(heard.sound); // cut off when interrupted
             heard.sound = null;
             SoundEvent sound = alpha.abilitySound(action);
-            // Not replayed for someone who walks up half way through.
-            if (sound != null && alpha.actionAge(0F) < 10) {
+            // Not replayed for someone who walks up half way through. Once it is being followed, a new ability is
+            // always heard: the client's clock can be far enough off to make it look old.
+            if (sound != null && (heard.action != -1 || alpha.actionAge(0F) < 10)) {
                 heard.sound = new EntityBoundSoundInstance(sound, SoundSource.HOSTILE, 5F, 1F, alpha, RANDOM.nextLong());
                 mc.getSoundManager().play(heard.sound);
             }
@@ -155,10 +154,8 @@ public final class AlphaClient {
         for (int i = 0; i < 3; i++) {
             double k = i / 3.0;
             double x = missile.getX() - move.x * k, y = missile.getY() - move.y * k, z = missile.getZ() - move.z * k;
-            level.addAlwaysVisibleParticle(i == 0 ? ParticleTypes.FLAME : ParticleTypes.SMOKE, true, x, y, z, 0, 0, 0);
-            if (missile.nuke()) {
-                level.addAlwaysVisibleParticle(new DustParticleOptions(new Vector3f(1F, 0.08F, 0.05F), 4F), true,
-                        x + RANDOM.nextGaussian() * 0.25, y + RANDOM.nextGaussian() * 0.25, z + RANDOM.nextGaussian() * 0.25, 0, 0, 0);
+            if (!missile.nuke()) { // the warhead is thrown, not driven: it leaves nothing behind it
+                level.addAlwaysVisibleParticle(i == 0 ? ParticleTypes.FLAME : ParticleTypes.SMOKE, true, x, y, z, 0, 0, 0);
             }
         }
     }

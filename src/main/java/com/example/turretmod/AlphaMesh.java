@@ -64,7 +64,7 @@ public final class AlphaMesh {
         float e = 0.5F / 256F, u = (mat % 4) / 4F + e, v = (mat / 4) / 4F + e, w = 0.25F - 2 * e, h = w;
         current.add(new Quad(new float[]{a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2]},
                 new float[]{u, v, u + w, v, u + w, v + h, u, v + h},
-                nx / length, ny / length, nz / length, mat == EYE || mat == AMBER || mat == HOT));
+                nx / length, ny / length, nz / length, mat == EYE || mat == AMBER || mat == HOT || mat == PLAIN));
     }
 
     private static float[] v(double x, double y, double z) {
@@ -180,6 +180,7 @@ public final class AlphaMesh {
         pelvis();
         legs();
         torso();
+        collar();
         head();
         core();
         arms();
@@ -304,25 +305,77 @@ public final class AlphaMesh {
     private static void head() {
         begin("head"); // neck joint at y = 82, z = 8
         box(CHAR, -5, 78, 3, 5, 84, 12);
-        wedge(RED, 8, 82, 0, 15, 6.5, 94, 0, 13);
-        wedge(ROSE, 6.5, 94, 0, 13, 3, 97, 1, 9);
-        plate(BLACK, -6, 6, 13, 83, 16.4, 85, 15.8, 91.5, 13, 93);       // dark face
-        for (int side = -1; side <= 1; side += 2) {
-            // the star shaped eyes: a diamond with rays
-            box(EYE, side * 3.2 - 1.3, 87, 16.4, side * 3.2 + 1.3, 89.4, 17);
-            strut(EYE, 0.45, side * 3.2 - 2.4, 90.4, 16.8, side * 3.2 + 2.4, 86, 16.8);
-            strut(EYE, 0.45, side * 3.2 - 2.4, 86, 16.8, side * 3.2 + 2.4, 90.4, 16.8);
-            box(EYE, side * 3.2 - 0.4, 84.6, 16.6, side * 3.2 + 0.4, 91.8, 17.1);   // upright ray
-            box(EYE, side * 3.2 - 3.2, 87.8, 16.6, side * 3.2 + 3.2, 88.6, 17.1);
-            strut(CHAR, 1.0, side * 7, 92, 12, side * 1.5, 92.6, 16.5);      // brow
-            box(DEEP, Math.min(side * 7, side * 10), 83, 1, Math.max(side * 7, side * 10), 91, 11);
-            wedgeAt(RED, side * 7.5, 93, 3, 1.7, side * 11, 101, -1, 0.2);
+        wedge(RED, 7.5, 82, 0, 13.5, 6.5, 95, 0, 13);
+        wedge(ROSE, 6.5, 95, 0, 13, 4, 98, 1, 10);
+        // the dark faceted face plate
+        loft(CHAR, new float[][]{v(-8.2, 90.5, 13), v(-5.2, 96.8, 13), v(5.2, 96.8, 13), v(8.2, 90.5, 13), v(5.8, 84.2, 13), v(-5.8, 84.2, 13)},
+                new float[][]{v(-6.8, 90.5, 17.6), v(-4.3, 95.6, 17.6), v(4.3, 95.6, 17.6), v(6.8, 90.5, 17.6), v(4.8, 85.3, 17.6), v(-4.8, 85.3, 17.6)});
+        // ONE eye: a point-down diamond with a white heart, and four slits round it in a cross
+        loft(EYE, new float[][]{v(-3.5, 91.8, 17.5), v(0, 93.8, 17.5), v(3.5, 91.8, 17.5), v(0, 87.2, 17.5)},
+                new float[][]{v(-3.5, 91.8, 18.1), v(0, 93.8, 18.1), v(3.5, 91.8, 18.1), v(0, 87.2, 18.1)});
+        loft(PLAIN, new float[][]{v(-1.9, 91.4, 18), v(0, 92.5, 18), v(1.9, 91.4, 18), v(0, 89, 18)},
+                new float[][]{v(-1.9, 91.4, 18.35), v(0, 92.5, 18.35), v(1.9, 91.4, 18.35), v(0, 89, 18.35)});
+        for (int sx = -1; sx <= 1; sx += 2) {
+            for (int sy = -1; sy <= 1; sy += 2) {
+                strut(EYE, 0.55, sx * 3.3, 90.4 + sy * 2.3, 17.8, sx * 5.0, 90.4 + sy * 3.9, 17.8);
+            }
         }
-        wedge(EYE, 0.7, 84.4, 16, 17.2, 1.8, 86.2, 16, 17.2);                // red mark below
-        box(DEEP, -4, 79, 12, 4, 83.5, 17);                                  // jaw
-        for (int i = -1; i <= 1; i++) box(CHAR, i * 2.6 - 0.7, 76, 14.5, i * 2.6 + 0.7, 81, 16.5);
-        wedgeAt(RED, 0, 95, 10, 2, 0, 101, 14, 0.2);
-        box(STRIPE, 2, 94.5, 8, 6, 96, 12);
+        // the red block under the face with the peg hanging down its middle
+        wedge(RED, 4.8, 78, 12, 19, 6.8, 84.4, 12, 19.6);
+        box(DEEP, -5.2, 81.6, 19.2, 5.2, 82.4, 19.9);
+        armour(ROSE, -1.3, 73.5, 18.6, 1.3, 83.6, 21.6, 0.5);
+        for (int side = -1; side <= 1; side += 2) {
+            box(CHAR, side * 3.9 - 0.8, 74.8, 17, side * 3.9 + 0.8, 79, 19);
+            // layered plates down each side, hatched in white with amber marks
+            box(DEEP, Math.min(side * 7.4, side * 10.4), 91.2, 1, Math.max(side * 7.4, side * 10.4), 96, 12);
+            box(RED, Math.min(side * 7.4, side * 11), 85.8, 0, Math.max(side * 7.4, side * 11), 90.6, 13);
+            box(DEEP, Math.min(side * 7, side * 10), 80.8, 2, Math.max(side * 7, side * 10), 85.2, 14);
+            for (int i = 0; i < 3; i++) strut(WHITE, 0.32, side * 10.6, 92, 4 + i * 2.2, side * 10.6, 95.2, 5.6 + i * 2.2);
+            box(AMBER, Math.min(side * 10.8, side * 11.3), 87, 8, Math.max(side * 10.8, side * 11.3), 89.4, 9.2);
+            box(AMBER, Math.min(side * 10.8, side * 11.3), 87, 10, Math.max(side * 10.8, side * 11.3), 89.4, 11.2);
+            wedgeAt(RED, side * 4.4, 96.5, 8, 1.3, side * 6.2, 101, 3, 0.3);
+        }
+        tube(WHITE, 1, -11.4, 0, 3, 79, 85, 1.4, 8);                        // the little canister
+        tube(CHAR, 1, -11.4, 0, 3, 85, 87, 1.6, 8);
+        wedgeAt(RED, 0, 97.4, 9, 1.9, 0, 104, 3.5, 0.3);                    // crest
+    }
+
+    /** The tall open cowl the head sits down inside. */
+    private static void collar() {
+        begin("torso");
+        double[][] in = {{-6.5, -10}, {6.5, -10}, {13.5, -3}, {13.5, 9}, {10.5, 15}};
+        double[][] out = {{-8.5, -13.5}, {8.5, -13.5}, {17.5, -4.5}, {17.5, 10.5}, {13, 18}};
+        double[] top = {106, 106, 103, 95, 87};
+        for (int side = -1; side <= 1; side += 2) {
+            for (int i = 0; i < 4; i++) {
+                if (i == 0 && side > 0) continue;                          // one back wall
+                int a = i, b = i + 1;
+                double sa = i == 0 ? 1 : side, sb = side < 0 && i == 0 ? 1 : side;
+                wall(RED, in[a], out[a], top[a], sa, in[b], out[b], top[b], sb, 78, 0, 1);
+                wall(BLACK, in[a], out[a], top[a], sa, in[b], out[b], top[b], sb, 81, -0.2, 0.06);
+                wall(ROSE, in[a], out[a], top[a], sa, in[b], out[b], top[b], sb, -1.6, -0.05, 1.08);
+            }
+        }
+        box(BLACK, -11, 78, -9, 11, 81, 12);
+    }
+
+    /**
+     * One slab of the cowl. from..to say which part of its thickness it covers (0 inner, 1 outer); a negative
+     * floor means a lip that many pixels deep along the top.
+     */
+    private static void wall(int mat, double[] ia, double[] oa, double ta, double sa, double[] ib, double[] ob,
+                             double tb, double sb, double floor, double from, double to) {
+        float[][] low = new float[4][], high = new float[4][];
+        double[][] ins = {ia, ib, ib, ia}, outs = {oa, ob, ob, oa};
+        double[] tops = {ta, tb, tb, ta}, signs = {sa, sb, sb, sa}, mix = {from, from, to, to};
+        for (int k = 0; k < 4; k++) {
+            double x = (ins[k][0] + (outs[k][0] - ins[k][0]) * mix[k]) * signs[k];
+            double z = ins[k][1] + (outs[k][1] - ins[k][1]) * mix[k];
+            double y0 = floor < 0 ? tops[k] + floor : floor, y1 = floor < 0 ? tops[k] + 0.7 : tops[k] - (to < 0.5 ? 0.6 : 0);
+            low[k] = v(x, y0, z);
+            high[k] = v(x * 1.06, y1, z);
+        }
+        loft(mat, low, high);
     }
 
     private static void core() {
@@ -418,20 +471,25 @@ public final class AlphaMesh {
         box(RED, -0.4, -4, -6, 0.4, 4, -2);
         tube(HOT, 2, 0, 0, 0, -6, -5, 1.6, 6);
 
-        begin("nuke"); // the big red warhead
-        tube(RED, 2, 0, 0, 0, -16, 12, 5, 12);
-        tube(ROSE, 2, 0, 0, 0, 12, 18, 4.2, 12);
-        tube(RED, 2, 0, 0, 0, 18, 22, 2.6, 10);
-        tube(EYE, 2, 0, 0, 0, 22, 25, 1.2, 8);
-        for (double z : new double[]{-12, -2, 8}) tube(DEEP, 2, 0, 0, 0, z, z + 2, 5.5, 12);
-        tube(WHITE, 2, 0, 0, 0, 3, 4.2, 5.2, 12);
-        tube(EYE, 2, 0, 0, 0, -6, -4, 5.2, 12);
+        begin("nuke"); // along +z, centred on the middle of its length so that it tumbles about it
+        tube(CHAR, 2, 0, 0, 0, -26, -21, 3.9, 10);                  // tail ring
+        tube(BLACK, 2, 0, 0, 0, -26.6, -26, 2.4, 8);
+        tube(RUST, 2, 0, 0, 0, -21, -6, 3.6, 10);
+        tube(METAL, 2, 0, 0, 0, -6, 6, 3.75, 10);                   // grey band
+        tube(RUST, 2, 0, 0, 0, 6, 19, 3.6, 10);
+        tube(CHAR, 2, 0, 0, 0, 13, 14.2, 3.75, 10);                 // stripes near the nose
+        tube(CHAR, 2, 0, 0, 0, 16.2, 17, 3.75, 10);
+        tube(RUST, 2, 0, 0, 0, 19, 22.5, 3.1, 10);
+        tube(DEEP, 2, 0, 0, 0, 22.5, 25, 2.3, 10);
+        tube(BLACK, 2, 0, 0, 0, 25, 26.4, 1.3, 8);
         for (int side = -1; side <= 1; side += 2) {
-            plate(DEEP, side * 4.4, side * 5.4, -18, 1, -8, 1, -15, 1.2);
-            strut(RED, 1.1, side * 4, 0, -10, side * 11, 0, -20);
-            strut(RED, 1.1, 0, side * 4, -10, 0, side * 11, -20);
+            // four big tail fins and two small ones up by the nose
+            loft(CHAR, new float[][]{v(side * 3, -0.45, -26), v(side * 9, -0.45, -26), v(side * 9, -0.45, -21), v(side * 3, -0.45, -15)},
+                    new float[][]{v(side * 3, 0.45, -26), v(side * 9, 0.45, -26), v(side * 9, 0.45, -21), v(side * 3, 0.45, -15)});
+            loft(CHAR, new float[][]{v(-0.45, side * 3, -26), v(-0.45, side * 9, -26), v(-0.45, side * 9, -21), v(-0.45, side * 3, -15)},
+                    new float[][]{v(0.45, side * 3, -26), v(0.45, side * 9, -26), v(0.45, side * 9, -21), v(0.45, side * 3, -15)});
+            loft(CHAR, new float[][]{v(side * 3, -0.4, 8), v(side * 6, -0.4, 8), v(side * 6, -0.4, 10), v(side * 3, -0.4, 12.5)},
+                    new float[][]{v(side * 3, 0.4, 8), v(side * 6, 0.4, 8), v(side * 6, 0.4, 10), v(side * 3, 0.4, 12.5)});
         }
-        tube(BLACK, 2, 0, 0, 0, -19, -16, 3.4, 10);
-        tube(HOT, 2, 0, 0, 0, -20, -19, 2.4, 8);
     }
 }

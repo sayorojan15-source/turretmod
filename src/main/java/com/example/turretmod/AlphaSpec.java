@@ -29,6 +29,7 @@ public final class AlphaSpec {
     public static final int FLAME_FROM = 22, FLAME_TO = 48, FLAME_EVERY = 5;
     public static final float FLAME_DAMAGE = 10F, FLAME_RANGE = 12F, FLAME_ARC = 65F, FLAME_CONE = 30F;
     public static final int THRUST_LIFT = 21, THRUST_LAND = 66;
+    public static final float THRUST_ABOVE = 14F;
     public static final int CRUSH_BOOM = 160;
     public static final float CRUSH_DAMAGE = 30F, CRUSH_RADIUS = 11F;
     public static final int NUKE_THROW = 30;
@@ -54,6 +55,8 @@ public final class AlphaSpec {
      * SWEEP_RANGE. roll is a random number from 0 to 1 so it does not repeat itself in a fixed order.
      */
     public static int choose(int[] cooldowns, double distance, int near, int crowd, boolean crushed, float roll) {
+        // Anything out of arm's reach is closed down with the thrusters as soon as they are ready.
+        if (distance > THRUST_ABOVE && cooldowns[THRUST] <= 0) return THRUST;
         float[] want = new float[COUNT];
         if (crushed && distance > NUKE_RADIUS && distance <= NUKE_RANGE) want[NUKE] = 8F;
         if (distance < SLAM_RADIUS) want[SLAM] = near > 1 ? 5F : 3F;
@@ -62,7 +65,6 @@ public final class AlphaSpec {
         if (distance > 5 && distance < SWEEP_RANGE - 2) want[SWEEP] = crowd >= 3 ? 5F : 1F;
         if (distance > 8 && distance <= ROCKET_RANGE) want[ROCKETS] = 4F;
         if (distance > 6 && distance <= BEAM_RANGE) want[BEAM] = crowd >= 3 ? 1F : 3F;
-        if (distance > 26) want[THRUST] = 3F;
         float total = 0;
         for (int i = 1; i < COUNT; i++) {
             if (cooldowns[i] > 0) want[i] = 0;

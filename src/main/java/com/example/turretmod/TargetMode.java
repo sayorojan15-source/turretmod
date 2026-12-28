@@ -45,8 +45,8 @@ public enum TargetMode {
      * give their monsters players' names.
      */
     public static TargetMode of(Mob mob) {
-        // Alpha Predator is a target unless it was called as an ally (or has not come through the warp yet).
-        if (mob instanceof AlphaPredator alpha) return alpha.ally() || alpha.warping() ? null : HOSTILE;
+        // Alpha Predator fights on the players' side.
+        if (mob instanceof AlphaPredator) return null;
         if (mob instanceof Soldier || mob instanceof DropTrooper || mob instanceof WarStrider || mob instanceof BehemothTank || mob instanceof WarMachine
                 || mob instanceof TurretHull) return null;
         if (mob.getType().is(NEVER_TARGET) || isAlly(mob)) return null;

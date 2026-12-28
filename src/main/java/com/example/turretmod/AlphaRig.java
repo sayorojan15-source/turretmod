@@ -198,14 +198,14 @@ public final class AlphaRig {
         return WarRig.apply(scale(AlphaSpec.SCALE), at[0], at[1], at[2]);
     }
 
-    public static float[] eye(Pose p, int side) {
-        float[] at = WarRig.apply(head(p), side == 0 ? -3.2F : 3.2F, 88.2F, 17.4F);
+    public static float[] eye(Pose p) {
+        float[] at = WarRig.apply(head(p), 0, 90.6F, 18.6F);
         return WarRig.apply(scale(AlphaSpec.SCALE), at[0], at[1], at[2]);
     }
 
-    /** Where the muzzle meets the ground when slammed. */
-    public static float[] muzzle(Pose p) {
-        float[] at = WarRig.apply(launcher(p), 0, 0, 42F);
+    /** The face of the drum on top of the launcher: the detonator that is driven into the ground. */
+    public static float[] drum(Pose p) {
+        float[] at = WarRig.apply(launcher(p), 0, 43.6F, -20F);
         return WarRig.apply(scale(AlphaSpec.SCALE), at[0], at[1], at[2]);
     }
 
@@ -262,15 +262,17 @@ public final class AlphaRig {
                 key(20, HIP, -10, LEAN, 16, TWIST, 0, HEADX, 9, LHX, 10, LHY, 14, LHZ, 14, GY, -8, GZ, -6, RFZ, -9, LFZ, 9, RFX, -4, LFX, 4),
                 key(32, HIP, -9, LEAN, 14, TWIST, 34, HEADY, 24, HEADX, 8, LHX, 8, LHY, 12, LHZ, 14, GY, -8, GZ, -6, RFZ, -9, LFZ, 9, RFX, -4, LFX, 4),
                 key(59)};
-        // "slam shot": swing it back, drive it muzzle first into the ground, the blast, haul it back up
+        // swung back over the shoulder, over the top, and turned right over so the drum on top (the detonator,
+        // with its black hole) is what strikes the ground; the blast, then hauled back the way it came
         KEYS[AlphaSpec.SLAM] = new float[][]{key(0),
-                key(16, HIP, -3, LEAN, -10, TWIST, 38, GX, -4, GY, 12, GZ, -28, GPITCH, 40, LHY, 22, LHZ, 24, RFZ, -8, LFZ, 8),
-                key(23, HIP, 0, LEAN, -8, TWIST, 30, GY, 20, GZ, -10, GPITCH, 20, LHY, 24, LHZ, 24, RFZ, -8, LFZ, 8),
-                key(30, HIP, -13, LEAN, 26, TWIST, -12, GX, 16, GY, -62, GZ, 38, GPITCH, -97, PLANT, 1, LHX, 6, LHY, 14, LHZ, -14, RFZ, -10, LFZ, 10, RFX, -5, LFX, 5),
-                key(48, HIP, -15, LEAN, 30, TWIST, -12, GX, 16, GY, -63, GZ, 38, GPITCH, -97, PLANT, 1, LHX, 8, LHY, 12, LHZ, -16, RFZ, -10, LFZ, 10, RFX, -5, LFX, 5),
-                key(60, HIP, -4, LEAN, -12, TWIST, 8, GX, 4, GY, 14, GZ, -12, GPITCH, 38, LHX, 16, LHY, 26, RFZ, -7, LFZ, 7),
-                key(76, HIP, -5, LEAN, 6, GY, -2, GPITCH, -6, LHY, 8, RFZ, -6, LFZ, 6),
-                key(92, HIP, -2, LEAN, 1, GPITCH, 4),
+                key(15, HIP, -3, LEAN, -10, TWIST, 24, GX, -2, GY, 6, GZ, -12, GPITCH, 48, LHY, 22, LHZ, 24, RFZ, -8, LFZ, 8),
+                key(22, HIP, -1, LEAN, -8, TWIST, 12, GY, 20, GZ, 0, GPITCH, 0, LHY, 24, LHZ, 24, RFZ, -8, LFZ, 8),
+                key(26, HIP, -6, LEAN, 8, TWIST, -2, GY, 0, GZ, 24, GPITCH, -92, LHY, 20, LHZ, 6, RFZ, -9, LFZ, 9),
+                key(30, HIP, -13, LEAN, 26, TWIST, -12, GX, 1, GY, -62, GZ, 31, GPITCH, -187, PLANT, 1, LHX, 6, LHY, 14, LHZ, -14, RFZ, -10, LFZ, 10, RFX, -5, LFX, 5),
+                key(48, HIP, -15, LEAN, 29, TWIST, -12, GX, 1, GY, -62, GZ, 31, GPITCH, -187, PLANT, 1, LHX, 8, LHY, 12, LHZ, -16, RFZ, -10, LFZ, 10, RFX, -5, LFX, 5),
+                key(60, HIP, -4, LEAN, -8, TWIST, 6, GX, 2, GY, -10, GZ, 24, GPITCH, -115, LHX, 16, LHY, 26, RFZ, -7, LFZ, 7),
+                key(72, HIP, -4, LEAN, -4, GY, 4, GZ, 6, GPITCH, -28, LHX, 8, LHY, 14, RFZ, -6, LFZ, 6),
+                key(90, HIP, -2, LEAN, 2, GY, -2, GPITCH, 5),
                 key(116)};
         // left arm out, two blows on the chest, crouch, then everything thrown open
         KEYS[AlphaSpec.CHEST] = new float[][]{key(0),
@@ -321,9 +323,9 @@ public final class AlphaRig {
                 key(257)};
         // winds the warhead back and lobs it overarm
         KEYS[AlphaSpec.NUKE] = new float[][]{key(0),
-                key(10, HIP, -5, LEAN, 4, TWIST, -22, LHX, 8, LHY, 6, LHZ, -26, GX, -4, GY, -14, GZ, -4, GPITCH, -14, LFZ, -6, RFZ, 6),
-                key(23, HIP, -8, LEAN, -16, TWIST, -40, HEADY, 30, LHX, -2, LHY, 46, LHZ, -38, GY, -18, GPITCH, -18, LFZ, -10, RFZ, 9),
-                key(30, HIP, -3, LEAN, 8, TWIST, 6, LHX, -12, LHY, 66, LHZ, 24, GY, -18, GPITCH, -10, LFZ, 8, RFZ, -6),
+                key(10, HIP, -5, LEAN, 4, TWIST, -22, LHX, 16, LHY, 34, LHZ, -10, GX, -4, GY, -14, GZ, -4, GPITCH, -14, LFZ, -6, RFZ, 6),
+                key(23, HIP, -8, LEAN, -16, TWIST, -40, HEADY, 30, LHX, 14, LHY, 62, LHZ, -22, GY, -18, GPITCH, -18, LFZ, -10, RFZ, 9),
+                key(30, HIP, -3, LEAN, 8, TWIST, 6, LHX, -4, LHY, 68, LHZ, 22, GY, -18, GPITCH, -10, LFZ, 8, RFZ, -6),
                 key(38, HIP, -10, LEAN, 24, TWIST, 30, HEADY, -20, LHX, -40, LHY, 14, LHZ, 34, GY, -16, GPITCH, -14, LFZ, 12, RFZ, -8),
                 key(70, HIP, -7, LEAN, 14, TWIST, 12, LHX, -16, LHY, 8, LHZ, 18, GY, -10, GPITCH, -8, LFZ, 10, RFZ, -6),
                 key(118)};
