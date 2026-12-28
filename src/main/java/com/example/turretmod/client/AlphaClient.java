@@ -48,6 +48,7 @@ public final class AlphaClient {
         Level level = alpha.level();
         Heard heard = HEARD.computeIfAbsent(alpha, key -> new Heard());
         int age = alpha.age();
+        if (age < AlphaSpec.APPEAR + 30) AlphaWarpScreen.see(mc.player.position(), alpha, age);
         if (age < AlphaSpec.APPEAR) {
             warping(mc.player.position(), alpha, age);
             return;
@@ -126,15 +127,15 @@ public final class AlphaClient {
         float k = age / (float) AlphaSpec.APPEAR;
         Vec3 heart = alpha.position().add(0, 3.5, 0);
         float near = (float) Math.max(0, 1 - viewer.distanceTo(heart) / 48);
-        warp = near * k * k;
+        warp = near * k * k * k; // barely there for the first few seconds, violent by the end
         warpTime = level.getGameTime();
-        for (int i = 0; i < 4 + (int) (k * 20); i++) { // the air dragged in towards the tear
+        for (int i = 0; i < 1 + (int) (k * k * 16); i++) { // the air dragged in
             double a = RANDOM.nextDouble() * Math.PI * 2, r = 3 + RANDOM.nextDouble() * 9, y = RANDOM.nextGaussian() * 3;
             double x = Math.cos(a) * r, z = Math.sin(a) * r;
             level.addParticle(i % 3 == 0 ? ParticleTypes.END_ROD : ParticleTypes.REVERSE_PORTAL, heart.x + x, heart.y + y,
                     heart.z + z, -x * 0.07 - z * 0.04, -y * 0.07, -z * 0.07 + x * 0.04);
         }
-        if (age % 20 == 0) ArtilleryShake.add(heart, 0.6F + 3F * k, 48, 20);
+        if (age % 20 == 0) ArtilleryShake.add(heart, 0.3F + 4F * k * k, 48, 20);
     }
 
     private static void flame(Level level, AlphaPredator alpha, int t) {

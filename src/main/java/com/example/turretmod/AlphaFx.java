@@ -11,13 +11,18 @@ import java.util.List;
 public final class AlphaFx {
     /** Cells of the sheet, eight to a row. BOOM, SMOKE, FIRE and RIFT are the first of a run of frames. */
     public static final int BOOM = 0, SMOKE = 8, FIRE = 12, FLASH = 16, SPARK = 17, FLARE = 18, SCORCH = 19,
-            DEBRIS = 20, RIFT = 21, BEAM = 24;
+            DEBRIS = 20, RIFT = 21, BEAM = 24,
+            STREAK = 25, MOTE = 26;
 
     /** flat lies on the ground; bright ignores the light where it stands. */
     public record Sprite(int cell, float x, float y, float z, float w, float h, float roll, float alpha,
                          boolean flat, boolean bright) {}
 
-    public record Beam(float[] from, float[] to, float width) {}
+    public record Beam(float[] from, float[] to, float width, int cell) {
+        public Beam(float[] from, float[] to, float width) {
+            this(from, to, width, BEAM);
+        }
+    }
 
     public record Frame(List<Sprite> sprites, List<Beam> beams) {}
 
@@ -331,21 +336,34 @@ public final class AlphaFx {
         }
     }
 
-    /** The space splitting open before it arrives. age counts from the start of the warp. */
+    /**
+     * What hangs in the air while the screen bends (AlphaWarpScreen): light drawn out into streaks towards one
+     * point, grit spiralling in, and near the end everything dragged together. No hole, no tear.
+     */
     public static Frame warp(float age) {
         Frame f = new Frame(new ArrayList<>(), new ArrayList<>());
-        float k = Math.min(1F, age / AlphaSpec.APPEAR), grow = k * k;
-        int shimmer = (int) (age * 0.4F) % 3;
-        f.sprites.add(new Sprite(RIFT + shimmer, 0, 3.6F, 0, 0.4F + 4.6F * grow, 1.5F + 7F * k, 0F,
-                Math.min(1F, age / 12F), false, true));
-        for (int i = 0; i < 28; i++) { // grit and sparks spiralling into it
-            float in = frac(i / 28F + age * (0.012F + 0.02F * k)), r = 7F * (1F - in) + 0.3F, a = i * 2.4F + in * 4F + age * 0.04F;
-            float[] p = at(cos(a) * r, 0.3F + in * 3.3F + sin(i * 1.7F) * (1F - in) * 2F, sin(a) * r);
-            add(f, i % 3 == 0 ? DEBRIS : SPARK, p, (i % 3 == 0 ? 0.3F : 0.5F) * (0.5F + k), age * 11F + i * 40F,
-                    Math.min(1F, in * 3F), i % 3 != 0);
+        float k = Math.min(1F, age / AlphaSpec.APPEAR);
+        float collapse = Math.max(0F, (age - (AlphaSpec.APPEAR - 30)) / 30F);
+        float[] heart = at(0, 3.6F, 0);
+        int streaks = 6 + (int) (k * k * 54);
+        for (int i = 0; i < streaks; i++) {
+            float speed = 0.012F + 0.05F * k * k;
+            float run = age * speed + hash(i * 3), in = frac(run);
+            int life = (int) Math.floor(run); // a new direction each time round
+            float a = hash(i * 17 + life) * TAU, up = hash(i * 23 + life * 5) * 1.7F - 0.5F;
+            float flat = (float) Math.sqrt(Math.max(0F, 1F - up * up * 0.3F));
+            float far = (13F - 12F * in) * (1F - 0.6F * collapse) + 0.3F, length = (0.3F + 4.5F * k * k) * in;
+            float x = cos(a) * flat, y = up * 0.6F, z = sin(a) * flat;
+            f.beams.add(new Beam(at(x * far, 3.6F + y * far, z * far),
+                    at(x * (far + length), 3.6F + y * (far + length), z * (far + length)), 0.04F + 0.1F * in * k, STREAK));
         }
-        ground(f, SCORCH, 0, 0, 8F * grow, age * 1.5F, grow, false);
-        sparks(f, at(0, 3.6F, 0), 2F + 3F * grow, 0.3F + 0.5F * k, 3 + (int) (k * 9), age, 263);
+        for (int i = 0; i < 24; i++) { // grit spiralling in
+            float in = frac(i / 24F + age * (0.008F + 0.02F * k)), r = 9F * (1F - in) + 0.3F, a = i * 2.4F + in * 4F + age * 0.03F;
+            float[] p = at(cos(a) * r, 0.3F + in * 3.3F + sin(i * 1.7F) * (1F - in) * 2F, sin(a) * r);
+            add(f, i % 3 == 0 ? DEBRIS : MOTE, p, (i % 3 == 0 ? 0.3F : 0.5F) * (0.4F + k), age * 9F + i * 40F,
+                    Math.min(1F, in * 3F) * Math.min(1F, k * 4F), i % 3 != 0);
+        }
+        add(f, MOTE, heart, 1F + 9F * collapse * collapse, age * 4F, collapse, true);
         return f;
     }
 }

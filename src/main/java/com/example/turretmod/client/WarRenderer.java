@@ -120,8 +120,6 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
                 }
             } else if (action == WarSpec.STOMP) {
                 float since = t - WarSpec.STOMP_HIT;
-                WarFx.cracks(sink(buffers.getBuffer(RenderType.entityTranslucentEmissive(TEXTURE)), pose.last()), since,
-                        WarSpec.STOMP_RADIUS, WarSpec.duration(action) - WarSpec.STOMP_HIT, 31);
                 if (since >= 0 && since < 16) {
                     float left = 1F - since / 16F;
                     shockwave(pose, buffers, 0, 0.12F, 0, 1F + since * 0.55F, left, false, 255, 190, 90);
@@ -130,10 +128,6 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
             }
         }
         float landed = age + partial - WarSpec.LANDED;
-        if (landed >= 0 && landed < 70) {
-            WarFx.cracks(sink(buffers.getBuffer(RenderType.entityTranslucentEmissive(TEXTURE)), pose.last()), landed,
-                    WarSpec.LANDING_RADIUS, 70F, 77);
-        }
         if (landed >= 0 && landed < 20) {
             float left = 1F - landed / 20F;
             shockwave(pose, buffers, 0, 0.15F, 0, 1F + landed * 0.7F, left, false, 160, 215, 255);
@@ -153,7 +147,7 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
         };
     }
 
-    /** The call-down: the canister, the marks and pillar round it, and a hologram of what is coming. */
+    /** The call-down: the canister and the pillar over it. */
     private void beacon(WarMachine machine, float age, float partial, PoseStack pose, MultiBufferSource buffers,
                         Quaternionf camera, int light) {
         float drop = (float) (machine.ground() - Mth.lerp(partial, machine.yo, machine.getY()));
@@ -166,31 +160,7 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
         VertexConsumer out = buffers.getBuffer(RenderType.entityTranslucentEmissive(TEXTURE));
         WarFx.beacon(sink(out, pose.last()), age);
         glow(pose, buffers, camera, 0, 20F, 0, 14F + 4F * Mth.sin(age * 0.3F));
-
-        if (age < WarSpec.COUNTDOWN) { // a ghost of the machine, turning above the canister
-            float appear = Math.min(1F, age / 20F), flicker = 0.8F + 0.2F * Mth.sin(age * 2.7F);
-            hologram(buffers, pose, age * 3.5F, 2F, 0.38F * (0.6F + 0.4F * appear), (int) (140 * appear * flicker),
-                    age > WarSpec.COUNTDOWN - 25);
-        }
         pose.popPose();
-    }
-
-    private void hologram(MultiBufferSource buffers, PoseStack pose, float turn, float height, float scale, int alpha,
-                          boolean hot) {
-        VertexConsumer out = buffers.getBuffer(RenderType.entityTranslucentEmissive(TEXTURE));
-        PoseStack.Pose last = pose.last();
-        float c = Mth.cos(turn * Mth.DEG_TO_RAD) * scale / 16F, s = Mth.sin(turn * Mth.DEG_TO_RAD) * scale / 16F;
-        int r = hot ? 255 : 70, g = hot ? 150 : 200, b = hot ? 60 : 255;
-        for (WarRig.Placed placed : WarRig.build(new WarRig.Pose())) {
-            float[] m = placed.m();
-            for (WarMesh.Quad q : WarMesh.part(placed.part())) {
-                for (int i = 0; i < 4; i++) {
-                    float[] v = WarRig.apply(m, q.p()[i * 3], q.p()[i * 3 + 1], q.p()[i * 3 + 2]);
-                    vertex(out, last, v[0] * c + v[2] * s, height + v[1] * scale / 16F, -v[0] * s + v[2] * c, r, g, b,
-                            alpha);
-                }
-            }
-        }
     }
 
     /** A flat expanding band, lying on the ground or standing to face forward. Sizes in blocks. */
@@ -286,31 +256,19 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
         pose.popPose();
     }
 
-    /** Light building between the rails, then a flash and a gas ring from each muzzle for both volleys. */
+    /** A flash and a gas ring from each muzzle, for both shots. */
     private static void rails(WarMachine machine, WarRig.Pose p, float t, PoseStack pose, MultiBufferSource buffers,
                               Quaternionf camera) {
         float time = machine.tickCount + t;
         float first = t - WarSpec.RAIL_FIRE, since = first >= WarSpec.RAIL_GAP ? first - WarSpec.RAIL_GAP : first;
-        WarFx.Sink bolts = sink(buffers.getBuffer(RenderType.entityTranslucentEmissive(TEXTURE)), pose.last());
+        if (since < 0 || since >= 7) return;
+        float left = 1F - since / 7F;
         for (int side = 0; side < 2; side++) {
             float[] m = WarRig.railMuzzle(p, side);
-            if (first < 0 && t > 14) { // lightning running down the barrel and across to its twin
-                float[] breech = WarRig.apply(WarRig.rail(p, side), 0, 2F, 18F);
-                WarFx.bolt(bolts, blocks(breech), blocks(m), time, side * 50, 0.45F, 0.03F, WarFx.PALE, 230);
-                if (side == 0) {
-                    WarFx.bolt(bolts, blocks(m), blocks(WarRig.railMuzzle(p, 1)), time, 211, 0.6F, 0.025F, WarFx.BLUE, 200);
-                }
-            }
-            if (first < 0 && t > 6) {
-                float charge = (t - 6F) / (WarSpec.RAIL_FIRE - 6F);
-                glow(pose, buffers, camera, m[0], m[1], m[2] + 2F, 4F + 22F * charge + Mth.sin(time * 2F) * 3F * charge);
-            } else if (since >= 0 && since < 7) {
-                float left = 1F - since / 7F;
-                Effects.tongue(pose, buffers, m[0], m[1], m[2], 70F * left + 14F, 30F * left, time * 47F, 1);
-                Effects.sprite(pose, buffers, camera, m[0], m[1], m[2] + 4F, 46F * left, time * 29F, 0, 2, (int) (255 * left));
-                glow(pose, buffers, camera, m[0], m[1], m[2] + 4F, 60F * left);
-                shockwave(pose, buffers, m[0] / 16F, m[1] / 16F, (m[2] + 6F) / 16F, 0.3F + since * 0.3F, left, true, 170, 220, 255);
-            }
+            Effects.tongue(pose, buffers, m[0], m[1], m[2], 70F * left + 14F, 30F * left, time * 47F, 1);
+            Effects.sprite(pose, buffers, camera, m[0], m[1], m[2] + 4F, 46F * left, time * 29F, 0, 2, (int) (255 * left));
+            glow(pose, buffers, camera, m[0], m[1], m[2] + 4F, 60F * left);
+            shockwave(pose, buffers, m[0] / 16F, m[1] / 16F, (m[2] + 6F) / 16F, 0.3F + since * 0.3F, left, true, 170, 220, 255);
         }
     }
 

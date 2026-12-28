@@ -11,8 +11,11 @@ public final class AlphaSpec {
     /** Breathing space between abilities. */
     public static final int GAP = 30;
 
-    /** The warp: the distortion builds, it tears through on the bang of the sound, then straightens up. */
-    public static final int WARP = 160, APPEAR = 118;
+    /**
+     * The warp, over the whole 30 seconds of its sound: reality bends further and further, it arrives on the bang
+     * 28 seconds in, then straightens up.
+     */
+    public static final int WARP = 602, APPEAR = 560;
     /** The death animation plays in full, then the wreck is removed. */
     public static final int DEATH = 150;
 

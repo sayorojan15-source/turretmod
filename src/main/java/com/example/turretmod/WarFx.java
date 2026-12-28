@@ -1,7 +1,7 @@
 package com.example.turretmod;
 
 /**
- * Shapes of War Machine X's drawn effects: the call-down beacon, ground cracks and lightning. Sizes in blocks.
+ * Shapes of War Machine X's drawn effects: the call-down beacon and lightning. Sizes in blocks.
  * No Minecraft types, so the effects can be previewed outside the game.
  */
 public final class WarFx {
@@ -76,27 +76,6 @@ public final class WarFx {
         return ((n * (n * n * 15731 + 789221) + 1376312589) & 0x7FFFFFFF) / 2147483647F;
     }
 
-    /** Split ground around a heavy blow: it races out, glows, then fades. since is in ticks. */
-    public static void cracks(Sink s, float since, float radius, float life, int seed) {
-        if (since < 0 || since >= life) return;
-        float reach = radius * clamp(since / 4F), fade = clamp((life - since) / (life * 0.4F));
-        float heat = clamp(1F - since / (life * 0.6F));
-        for (int i = 0; i < 11; i++) {
-            float a = (i + noise(seed + i)) * TAU / 11, x = cos(a) * 0.8F, z = sin(a) * 0.8F;
-            for (int k = 1; k <= 5; k++) {
-                float r = 0.8F + (reach - 0.8F) * k / 5F;
-                if (r <= 0.8F) break;
-                float bend = (noise(seed + i * 17 + k) - 0.5F) * 0.55F;
-                float nx = cos(a + bend) * r, nz = sin(a + bend) * r, wide = 0.17F * (1F - (k - 1) / 6F);
-                bar(s, 0.03F, x, z, nx, nz, wide, CHAR, (int) (230 * fade), (int) (230 * fade));
-                bar(s, 0.045F, x, z, nx, nz, wide * 0.45F, heat > 0.5F ? GOLD : ORANGE, (int) (255 * heat),
-                        (int) (255 * heat));
-                x = nx;
-                z = nz;
-            }
-        }
-    }
-
     /** The call-down, around the canister at the origin. age is ticks since it went off. */
     public static void beacon(Sink s, float age) {
         float countdown = WarSpec.COUNTDOWN, appear = clamp(age / 12F);
@@ -105,7 +84,7 @@ public final class WarFx {
         float falling = clamp((age - countdown) / WarSpec.FALL);
         float swell = 1F + falling * 2.2F;
 
-        // a slim pillar. Until the drop it starts above the hologram, joined to the canister by a thin thread.
+        // a slim pillar. Until the drop it starts above the canister, joined to the canister by a thin thread.
         float base = falling > 0 ? 0F : 6F;
         column(s, 0.32F * swell * appear, base, 48, age * 0.04F, 8, main, 80, 0);
         column(s, 0.08F * swell * appear, base, 56, -age * 0.08F, 6, WHITE, 220, 0);

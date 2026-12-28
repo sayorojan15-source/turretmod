@@ -295,9 +295,7 @@ public final class WarRig {
         } else if (action == WarSpec.RAIL) {
             add(p, BRACE, w);
             float first = t - WarSpec.RAIL_FIRE, since = first >= WarSpec.RAIL_GAP ? first - WarSpec.RAIL_GAP : first;
-            float charge = ramp(t, 10, WarSpec.RAIL_FIRE);
-            if (first < 0) p.hip += (float) Math.sin(t * 2.6F) * 0.45F * charge; // shudders as they charge
-            p.railPitch = mix(p.railPitch, elevation + p.lean, ramp(t, 2, 24) * (1F - ramp(t, end - 16, end)));
+            p.railPitch = mix(p.railPitch, elevation + p.lean, ramp(t, 0, 1) * (1F - ramp(t, end - 16, end)));
             if (since >= 0) {
                 float kick = since < 1.5F ? since / 1.5F : Math.max(0F, 1F - (since - 1.5F) / 14F);
                 p.railKick = 9F * kick;

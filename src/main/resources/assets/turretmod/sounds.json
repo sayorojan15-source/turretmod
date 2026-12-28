@@ -613,7 +613,28 @@
   "subtitle": "subtitles.turretmod.war_step",
   "sounds": [
    {
-    "name": "turretmod:war_step"
+    "name": "turretmod:war_step1"
+   },
+   {
+    "name": "turretmod:war_step2"
+   },
+   {
+    "name": "turretmod:war_step3"
+   },
+   {
+    "name": "turretmod:war_step4"
+   },
+   {
+    "name": "turretmod:war_step5"
+   },
+   {
+    "name": "turretmod:war_step6"
+   },
+   {
+    "name": "turretmod:war_step7"
+   },
+   {
+    "name": "turretmod:war_step8"
    }
   ]
  },
@@ -717,7 +738,8 @@
   "sounds": [
    {
     "name": "turretmod:alpha_warp",
-    "attenuation_distance": 96
+    "attenuation_distance": 96,
+    "stream": true
    }
   ]
  },
@@ -826,6 +848,42 @@
    {
     "name": "turretmod:alpha_step",
     "attenuation_distance": 48
+   }
+  ]
+ },
+ "war_rail_first": {
+  "subtitle": "subtitles.turretmod.war_rail_first",
+  "sounds": [
+   {
+    "name": "turretmod:war_rail_first",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "war_intro": {
+  "subtitle": "subtitles.turretmod.war_intro",
+  "sounds": [
+   {
+    "name": "turretmod:war_intro",
+    "stream": true
+   }
+  ]
+ },
+ "war_music": {
+  "subtitle": "subtitles.turretmod.war_music",
+  "sounds": [
+   {
+    "name": "turretmod:war_music",
+    "stream": true
+   }
+  ]
+ },
+ "alpha_land": {
+  "subtitle": "subtitles.turretmod.alpha_land",
+  "sounds": [
+   {
+    "name": "turretmod:alpha_land",
+    "attenuation_distance": 64
    }
   ]
  }

@@ -64,7 +64,7 @@ public class WarMachine extends PathfinderMob {
     private BlockPos home;
     private UUID caller;
     private Mob target;
-    private boolean struck, greeted, warned;
+    private boolean struck, warned;
     private final long[] spoke = new long[WarSpec.VO_LINES + 1];
     private int held;
 
@@ -73,7 +73,9 @@ public class WarMachine extends PathfinderMob {
 
     // Client animation
     public final WarAnim anim = new WarAnim();
-    public boolean sawFall, sawImpact;
+    public boolean sawFall, sawImpact, saidCoords, saidIntro, saidOnline;
+    public int voiceUntil, lastStep, heardAction, heardAge;
+    private static final byte SPOKE = 101;
     private int clientAge = -1, actionClock, seenAction, seenStarted = Integer.MIN_VALUE;
 
     public WarMachine(EntityType<? extends WarMachine> type, Level level) {
@@ -202,15 +204,17 @@ public class WarMachine extends PathfinderMob {
                     (WarSpec.COUNTDOWN - age + 19) / 20), true);
         }
         if (!struck && !coming) land(level);
-        if (struck && !greeted && age >= WarSpec.LANDED + 12) {
-            greeted = true;
-            voice(level, TurretMod.WAR_VO_ONLINE.get());
-            spoke[WarSpec.VO_LINES] = level.getGameTime();
-        }
     }
 
     private void voice(ServerLevel level, SoundEvent line) {
         level.playSound(null, getX(), getY() + 4, getZ(), line, SoundSource.VOICE, 4F, 1F);
+        level.broadcastEntityEvent(this, SPOKE); // the theme turns itself down while it talks
+    }
+
+    @Override
+    public void handleEntityEvent(byte id) {
+        if (id == SPOKE) voiceUntil = tickCount + 66;
+        else super.handleEntityEvent(id);
     }
 
     private void say(ServerLevel level, int which, SoundEvent line) {
@@ -220,7 +224,8 @@ public class WarMachine extends PathfinderMob {
     /** The shockwave of its arrival: hurts and throws hostile mobs. Blocks, players and friends are left alone. */
     private void land(ServerLevel level) {
         struck = true;
-        level.playSound(null, getX(), getY(), getZ(), TurretMod.WAR_LAND.get(), SoundSource.BLOCKS, 8F, 1F);
+        level.playSound(null, getX(), getY(), getZ(), TurretMod.WAR_LAND.get(), SoundSource.BLOCKS, 0.65F, 1F); // under the voiceline
+        spoke[WarSpec.VO_LINES] = level.getGameTime(); // nothing talks over "War Machine online"
         for (Mob mob : around(WarSpec.LANDING_RADIUS)) {
             float near = (float) (1 - distanceTo(mob) / (WarSpec.LANDING_RADIUS * 1.5));
             strike(mob, damageSources().mobAttack(this), WarSpec.LANDING_DAMAGE * Math.max(0.3F, near));
@@ -316,8 +321,7 @@ public class WarMachine extends PathfinderMob {
         entityData.set(STARTED, (int) level.getGameTime());
         held = 0;
         aimAt(target);
-        SoundEvent sound = action == WarSpec.RAIL ? TurretMod.WAR_RAIL_CHARGE.get()
-                : action == WarSpec.PUNCH ? TurretMod.WAR_PUNCH.get() : null;
+        SoundEvent sound = action == WarSpec.PUNCH ? TurretMod.WAR_PUNCH.get() : null;
         if (sound != null) level.playSound(null, getX(), getY() + 3, getZ(), sound, SoundSource.BLOCKS, 4F, 1F);
         if (action == WarSpec.PUNCH) say(level, WarSpec.VO_PUNCH, TurretMod.WAR_VO_PUNCH.get());
         else if (action == WarSpec.STOMP) say(level, WarSpec.VO_STOMP, TurretMod.WAR_VO_STOMP.get());
@@ -372,8 +376,9 @@ public class WarMachine extends PathfinderMob {
         } else if (action == WarSpec.RAIL) {
             for (int i = 0; i < 2; i++) {
                 int at = WarSpec.RAIL_FIRE + i * WarSpec.RAIL_GAP;
-                if (t == at - 4 && !onTarget(WarSpec.AIM_RANGED)) hold(level, action, i == 0);
-                else if (t == at && onTarget(WarSpec.AIM_FIRE)) railguns(level, t);
+                if (t != at) continue;
+                if (!onTarget(WarSpec.AIM_RANGED)) hold(level, action, i == 0);
+                else railguns(level, t);
             }
         }
     }
@@ -500,8 +505,9 @@ public class WarMachine extends PathfinderMob {
                     WarSpec.RAIL_DAMAGE, TargetMode.HOSTILE.bit() | TargetMode.NEUTRAL.bit());
             level.addFreshEntity(slug);
         }
-        level.playSound(null, getX(), getY() + 5, getZ(), TurretMod.WAR_RAIL_FIRE.get(), SoundSource.BLOCKS, 6F,
-                t == WarSpec.RAIL_FIRE ? 1F : 1.08F);
+        // The first shot is cut short so the second does not pile on top of it.
+        SoundEvent shot = t == WarSpec.RAIL_FIRE ? TurretMod.WAR_RAIL_FIRST.get() : TurretMod.WAR_RAIL_FIRE.get();
+        level.playSound(null, getX(), getY() + 5, getZ(), shot, SoundSource.BLOCKS, 6F, 1F);
     }
 
     // ---------------- shared ----------------
@@ -644,7 +650,6 @@ public class WarMachine extends PathfinderMob {
         tag.putInt("Launch", entityData.get(LAUNCH));
         tag.putFloat("Ground", ground());
         tag.putBoolean("Struck", struck);
-        tag.putBoolean("Greeted", greeted);
         tag.putBoolean("Warned", warned);
         tag.putIntArray("Cooldowns", cooldowns);
         if (home != null) tag.putLong("Home", home.asLong());
@@ -657,7 +662,6 @@ public class WarMachine extends PathfinderMob {
         entityData.set(LAUNCH, tag.getInt("Launch"));
         entityData.set(GROUND, tag.getFloat("Ground"));
         struck = tag.getBoolean("Struck");
-        greeted = tag.getBoolean("Greeted");
         warned = tag.getBoolean("Warned");
         int[] saved = tag.getIntArray("Cooldowns");
         System.arraycopy(saved, 0, cooldowns, 0, Math.min(saved.length, cooldowns.length));

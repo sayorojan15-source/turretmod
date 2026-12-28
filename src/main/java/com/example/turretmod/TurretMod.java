@@ -188,6 +188,9 @@ public class TurretMod {
     public static final DeferredHolder<SoundEvent, SoundEvent> WAR_FLAME = sound("war_flame");
     public static final DeferredHolder<SoundEvent, SoundEvent> WAR_RAIL_CHARGE = sound("war_rail_charge");
     public static final DeferredHolder<SoundEvent, SoundEvent> WAR_RAIL_FIRE = sound("war_rail_fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WAR_RAIL_FIRST = sound("war_rail_first");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WAR_INTRO = sound("war_intro");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WAR_MUSIC = sound("war_music");
     public static final DeferredHolder<SoundEvent, SoundEvent> WAR_VO_COORDS = sound("war_vo_coords");
     public static final DeferredHolder<SoundEvent, SoundEvent> WAR_VO_ONLINE = sound("war_vo_online");
     public static final DeferredHolder<SoundEvent, SoundEvent> WAR_VO_PUNCH = sound("war_vo_punch");
@@ -215,6 +218,7 @@ public class TurretMod {
     public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_CHEST = sound("alpha_chest");
     public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_FLAME = sound("alpha_flame");
     public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_THRUSTERS = sound("alpha_thrusters");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_LAND = sound("alpha_land");
     public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_CORE = sound("alpha_core");
     public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_NUKE_THROW = sound("alpha_nuke_throw");
     public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_NUKE_BOOM = sound("alpha_nuke_boom");

@@ -3,7 +3,11 @@ package com.example.turretmod;
 /** Numbers and timing for War Machine X. No Minecraft types, so it can be tested alone. */
 public final class WarSpec {
     // arrival
-    public static final int COUNTDOWN = 100, FALL = 30, SETTLE = 40;
+    // The call-down, in ticks from the beacon landing: "we have your coordinates", then the startup voiceline
+    // (which carries the music's intro), then the drop. The fall lasts exactly from the top of the theme to its
+    // beat drop, so the drop, the touchdown and "War Machine online" all land on LANDED.
+    public static final int COORDS_AT = 5, INTRO_AT = 32, INTRO_LENGTH = 235;
+    public static final int COUNTDOWN = 268, FALL = 59, SETTLE = 40;
     public static final int LANDED = COUNTDOWN + FALL, READY = LANDED + SETTLE;
     public static final float DROP = 60F;
     public static final float LANDING_DAMAGE = 40F, LANDING_RADIUS = 9F;
@@ -12,7 +16,7 @@ public final class WarSpec {
 
     // abilities
     public static final int NONE = 0, FLAME = 1, PUNCH = 2, STOMP = 3, ROCKETS = 4, RAIL = 5, COUNT = 6;
-    private static final int[] DURATION = {0, 80, 52, 44, 48, 80};
+    private static final int[] DURATION = {0, 80, 52, 44, 48, 44};
     private static final int[] COOLDOWN = {0, 0, 200, 400, 900, 1200};
 
     public static final float FLAME_RANGE = 16F, FLAME_CONE = 0.9F, FLAME_DAMAGE = 9F;
@@ -25,7 +29,7 @@ public final class WarSpec {
     public static final int ROCKET_COUNT = 4, ROCKET_FIRST = 10, ROCKET_GAP = 6;
     public static final float RAIL_DAMAGE = 100F, RAIL_RANGE = 48F, RAIL_MIN = 7F;
     public static final float RAIL_WORTH = 20F; // does not spend the railguns on anything weaker
-    public static final int RAIL_FIRE = 38, RAIL_GAP = 10;
+    public static final int RAIL_FIRE = 2, RAIL_GAP = 10; // no charge: it fires as soon as it faces
     public static final float SLUG_SPEED = 3.5F;
 
     // voice lines: no line starts over another, and each waits its own time before it is heard again

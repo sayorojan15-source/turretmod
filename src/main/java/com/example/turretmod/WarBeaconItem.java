@@ -24,8 +24,8 @@ public class WarBeaconItem extends Item {
             flare.setItem(stack);
             flare.shootFromRotation(player, player.getXRot(), player.getYRot(), 0F, 1.4F, 0.5F);
             level.addFreshEntity(flare);
-            level.playSound(null, player.getX(), player.getEyeY(), player.getZ(), TurretMod.WAR_VO_COORDS.get(),
-                    SoundSource.VOICE, 2F, 1F);
+            level.playSound(null, player.getX(), player.getEyeY(), player.getZ(), SoundEvents.BEACON_ACTIVATE,
+                    SoundSource.PLAYERS, 1F, 1F);
         }
         player.getCooldowns().addCooldown(this, 100);
         stack.consume(1, player);

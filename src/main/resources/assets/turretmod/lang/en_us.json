@@ -256,5 +256,9 @@
  "subtitles.turretmod.alpha_core": "A core is crushed",
  "subtitles.turretmod.alpha_nuke_throw": "Warhead thrown",
  "subtitles.turretmod.alpha_nuke_boom": "Warhead explodes",
- "subtitles.turretmod.alpha_death": "Alpha Predator falls apart"
+ "subtitles.turretmod.alpha_death": "Alpha Predator falls apart",
+ "subtitles.turretmod.war_rail_first": "Railguns fire",
+ "subtitles.turretmod.war_intro": "War Machine X starting up",
+ "subtitles.turretmod.war_music": "War Machine X theme",
+ "subtitles.turretmod.alpha_land": "Alpha Predator lands"
 }

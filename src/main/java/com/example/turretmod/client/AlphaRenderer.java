@@ -11,6 +11,11 @@ import com.example.turretmod.WarRig;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
@@ -62,8 +67,10 @@ public class AlphaRenderer extends EntityRenderer<AlphaPredator> {
     public void render(AlphaPredator alpha, float entityYaw, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
         Quaternionf camera = entityRenderDispatcher.cameraOrientation();
         float age = alpha.age() + partial;
+        if (age < AlphaSpec.APPEAR + 30) torn(alpha, age, pose, buffers, light);
         if (age < AlphaSpec.APPEAR) {
             draw(AlphaFx.warp(age), pose, buffers, camera, 0F, light);
+            if (age >= AlphaSpec.APPEAR - 14) smear(alpha, age, partial, pose, buffers);
             return;
         }
         float body = Mth.rotLerp(partial, alpha.yBodyRotO, alpha.yBodyRot);
@@ -80,9 +87,9 @@ public class AlphaRenderer extends EntityRenderer<AlphaPredator> {
             parts = AlphaRig.scatter(parts, WarRig.ramp(alpha.deathTime + partial, AlphaRig.COLLAPSE, AlphaRig.COLLAPSE + 13));
         }
         pose.pushPose();
-        if (since < 8) { // drawn out thin as it tears through, then snaps to shape
-            float k = WarRig.ramp(since, 0, 8);
-            pose.scale(0.2F + 0.8F * k, 2.4F - 1.4F * k, 0.2F + 0.8F * k);
+        if (since < 14) { // arrives too long and rings like a struck spring before it holds its shape
+            float wobble = (float) Math.exp(-since / 4F) * Mth.cos(since * 1.35F);
+            pose.scale(1F - 0.22F * wobble, 1F - 0.22F * wobble, 1F + 0.7F * wobble);
         }
         int overlay = dying ? OverlayTexture.NO_OVERLAY : LivingEntityRenderer.getOverlayCoords(alpha, 0F);
         VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE));
@@ -107,6 +114,62 @@ public class AlphaRenderer extends EntityRenderer<AlphaPredator> {
         draw(frame, pose, buffers, camera, body, light);
         pose.popPose();
         super.render(alpha, entityYaw, partial, pose, buffers, light);
+    }
+
+    @Override
+    public boolean shouldRender(AlphaPredator alpha, Frustum frustum, double x, double y, double z) {
+        // The warp reaches far past its body.
+        return alpha.age() < AlphaSpec.APPEAR + 30 || super.shouldRender(alpha, frustum, x, y, z);
+    }
+
+    /** It comes in drawn out into one long streak from behind, which snaps up short into the machine. */
+    private void smear(AlphaPredator alpha, float age, float partial, PoseStack pose, MultiBufferSource buffers) {
+        float k = WarRig.ramp(age, AlphaSpec.APPEAR - 14, AlphaSpec.APPEAR), away = (1F - k) * (1F - k);
+        pose.pushPose();
+        pose.mulPose(Axis.YP.rotationDegrees(-Mth.rotLerp(partial, alpha.yBodyRotO, alpha.yBodyRot)));
+        pose.translate(0F, away * 6F, -away * 70F);
+        pose.scale(0.15F + 0.85F * k, 0.15F + 0.85F * k, 1F + 16F * (1F - k));
+        VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE));
+        AlphaRig.Pose p = AlphaAnim.blend(alpha.anim.old, alpha.anim.now, partial);
+        for (AlphaRig.Placed placed : AlphaRig.build(p, false)) {
+            part(placed.part(), placed.m(), pose.last(), out, 0xF000F0, OverlayTexture.NO_OVERLAY);
+        }
+        pose.popPose();
+    }
+
+    /**
+     * Pieces of the ground coming loose: they float up, drift round the spot and shake, and are flung off when it
+     * arrives. Only drawn; the world itself is left alone.
+     */
+    private void torn(AlphaPredator alpha, float age, PoseStack pose, MultiBufferSource buffers, int light) {
+        float k = Math.min(1F, age / AlphaSpec.APPEAR), since = age - AlphaSpec.APPEAR;
+        var blocks = Minecraft.getInstance().getBlockRenderer();
+        for (int i = 0; i < 28; i++) {
+            float a = i * 2.39996F, r = 2.5F + (i % 7) * 1.25F;
+            float lift = WarRig.ramp(k, 0.08F + (i % 9) * 0.07F, 0.45F + (i % 9) * 0.06F);
+            if (lift <= 0F) continue;
+            BlockState state = alpha.level().getBlockState(BlockPos.containing(
+                    alpha.getX() + Mth.cos(a) * r, alpha.getY() - 0.5, alpha.getZ() + Mth.sin(a) * r));
+            if (state.isAir() || state.getRenderShape() != RenderShape.MODEL) continue;
+            float spin = a + Math.max(0F, age - 120F) * 0.006F * k;
+            float height = lift * (1F + (i % 5) * 1.1F + Mth.sin(age * 0.05F + i) * 0.4F), out = r;
+            float jitter = Math.max(0F, k - 0.7F) * 0.5F;
+            float size = 0.35F + (i % 4) * 0.13F;
+            if (since >= 0F) { // blown clear, then falling
+                out += since * 0.55F;
+                height += since * 0.25F - since * since * 0.022F;
+                size *= Math.max(0F, 1F - since / 30F);
+            }
+            pose.pushPose();
+            pose.translate(Mth.cos(spin) * out + Mth.sin(age * 2.9F + i) * jitter, Math.max(0F, height),
+                    Mth.sin(spin) * out + Mth.cos(age * 3.3F + i * 2) * jitter);
+            pose.mulPose(Axis.YP.rotationDegrees(age * (1F + i % 3) * lift + i * 40F));
+            pose.mulPose(Axis.XP.rotationDegrees(lift * (i * 23F + Mth.sin(age * 0.03F + i) * 30F)));
+            pose.scale(size, size, size);
+            pose.translate(-0.5F, -0.5F, -0.5F);
+            blocks.renderSingleBlock(state, pose, buffers, light, OverlayTexture.NO_OVERLAY);
+            pose.popPose();
+        }
     }
 
     /** Draws the sprites and beams: lit ones first, then those that give their own light. */
@@ -153,7 +216,7 @@ public class AlphaRenderer extends EntityRenderer<AlphaPredator> {
         float[][] sides = {{-dz / flat * half, 0, dx / flat * half},
                 {-dx * dy / (flat * length) * half, flat / length * half, -dz * dy / (flat * length) * half}};
         int pieces = Math.max(1, Mth.ceil(length));
-        float u = (AlphaFx.BEAM % 8) / 8F, v = (AlphaFx.BEAM / 8) / 8F;
+        float u = (beam.cell() % 8) / 8F, v = (beam.cell() / 8) / 8F;
         for (float[] s : sides) {
             for (int i = 0; i < pieces; i++) {
                 float a = i / (float) pieces, c = (i + 1) / (float) pieces;

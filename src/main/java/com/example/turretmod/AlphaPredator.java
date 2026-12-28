@@ -602,6 +602,8 @@ public class AlphaPredator extends PathfinderMob {
         setPos(leapTo.x, leapTo.y, leapTo.z);
         setNoGravity(false);
         leapTo = null;
+        // The touchdown half of the thruster recording, played here so it cannot be cut off with the ability.
+        level.playSound(null, getX(), getY(), getZ(), TurretMod.ALPHA_LAND.get(), SoundSource.HOSTILE, 5F, 1F);
         for (LivingEntity victim : around(position(), 6)) shove(victim, 1.6, 0.5);
         dust(level, position(), 4, 180);
         level.sendParticles(ParticleTypes.EXPLOSION, getX(), getY() + 0.5, getZ(), 6, 2, 0.2, 2, 0);

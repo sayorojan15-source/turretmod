@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
@@ -29,6 +30,7 @@ public final class WarClient {
     public static void tick(WarMachine machine) {
         var player = Minecraft.getInstance().player;
         if (player == null || player.distanceToSqr(machine) > 128 * 128) return;
+        WarAudio.tick(machine);
         Level level = machine.level();
         int age = machine.age();
         Vec3 ground = new Vec3(machine.getX(), machine.ground(), machine.getZ());
@@ -38,10 +40,8 @@ public final class WarClient {
             return;
         }
         if (age < WarSpec.LANDED) {
-            if (!machine.sawFall) {
-                machine.sawFall = true;
-                sound(TurretMod.WAR_FALL.get(), ground, 4F, 1F);
-            }
+            machine.sawFall = true;
+            if (age == WarSpec.LANDED - 30) sound(TurretMod.WAR_FALL.get(), ground, 0.6F, 1F); // the last of the fall
             for (int i = 0; i < 8; i++) { // the trail it burns coming down
                 level.addAlwaysVisibleParticle(i % 2 == 0 ? ParticleTypes.FLAME : ParticleTypes.LARGE_SMOKE, true,
                         machine.getX() + RANDOM.nextGaussian() * 0.8, machine.getY() + 4 + RANDOM.nextDouble() * 4,
@@ -53,8 +53,10 @@ public final class WarClient {
             machine.sawImpact = true;
             impact(level, ground);
         }
-        if (machine.anim.takeStep() && age >= WarSpec.READY) {
-            sound(TurretMod.WAR_STEP.get(), machine.position(), 1.4F, 0.9F + RANDOM.nextFloat() * 0.2F);
+        if (age < WarSpec.LANDED + 60) smoke(level, ground, age - WarSpec.LANDED);
+        if (machine.anim.takeStep() && age >= WarSpec.READY && machine.tickCount - machine.lastStep >= 8) {
+            machine.lastStep = machine.tickCount;
+            sound(TurretMod.WAR_STEP.get(), machine.position(), 1.4F, 1F);
             ArtilleryShake.add(machine.position(), 1F, 20, 6);
             ring(level, machine.position(), 1.8, 16, 0.1);
         }
@@ -80,7 +82,12 @@ public final class WarClient {
             ring(level, machine.position(), 2.5, 32, 0.35);
             ArtilleryShake.add(machine.position(), 4F, 24, 12);
         }
-        if (action == WarSpec.RAIL && (t == WarSpec.RAIL_FIRE || t == WarSpec.RAIL_FIRE + WarSpec.RAIL_GAP)) {
+        // Watches for the shot being passed, not an exact tick: it comes so soon that a late packet would skip it.
+        int before = action == machine.heardAction ? machine.heardAge : -1;
+        machine.heardAction = action;
+        machine.heardAge = t;
+        if (action == WarSpec.RAIL && (passed(before, t, WarSpec.RAIL_FIRE)
+                || passed(before, t, WarSpec.RAIL_FIRE + WarSpec.RAIL_GAP))) {
             ArtilleryShake.add(machine.position(), 4F, 40, 9);
             double yaw = Math.toRadians(machine.yBodyRot), sin = Math.sin(yaw), cos = Math.cos(yaw);
             for (int side = -1; side <= 1; side += 2) { // smoke and sparks roughly at each muzzle
@@ -99,6 +106,10 @@ public final class WarClient {
                     machine.getZ() + RANDOM.nextGaussian() * 0.6, 0, 0.06, 0);
         }
         if (action == WarSpec.FLAME && machine.firing()) fire(level, machine);
+    }
+
+    private static boolean passed(int before, int now, int at) {
+        return before < at && now >= at && now < at + 6;
     }
 
     /** A few sparks drawn in to the canister. The rest is drawn by the renderer. */
@@ -128,11 +139,34 @@ public final class WarClient {
         level.addParticle(ParticleTypes.FLASH, at.x, at.y + 1, at.z, 0, 0, 0);
         ring(level, at, 2.5, 36, 0.45);
         ring(level, at, 1.5, 24, 0.22);
-        for (int i = 0; i < 30; i++) {
-            level.addParticle(ParticleTypes.CAMPFIRE_COSY_SMOKE, at.x + RANDOM.nextGaussian() * 2, at.y + 0.2,
-                    at.z + RANDOM.nextGaussian() * 2, RANDOM.nextGaussian() * 0.04, 0.05, RANDOM.nextGaussian() * 0.04);
+        for (int i = 0; i < 160; i++) { // a fast wall of smoke thrown outwards
+            double a = i * Math.PI * 2 / 160 + RANDOM.nextDouble() * 0.1, speed = 0.2 + RANDOM.nextDouble() * 0.45;
+            puff(level, i % 4 == 0 ? ParticleTypes.POOF : ParticleTypes.LARGE_SMOKE, at, 1.5, a,
+                    RANDOM.nextDouble() * 1.5, speed, 0.02 + RANDOM.nextDouble() * 0.08);
+        }
+        for (int i = 0; i < 220; i++) { // and the thick cloud that stays
+            puff(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, at, RANDOM.nextDouble() * 5, RANDOM.nextDouble() * Math.PI * 2,
+                    RANDOM.nextDouble() * 2.5, 0.01 + RANDOM.nextDouble() * 0.05, 0.005 + RANDOM.nextDouble() * 0.025);
         }
         ArtilleryShake.add(at, 6F, 48, 24);
+    }
+
+    /** For three seconds after it lands the dust keeps rolling outwards. */
+    private static void smoke(Level level, Vec3 at, int since) {
+        double radius = 3 + Math.min(1, since / 40.0) * 7;
+        for (int i = 0, n = 18 - since / 5; i < n; i++) {
+            double a = RANDOM.nextDouble() * Math.PI * 2;
+            puff(level, i % 3 == 0 ? ParticleTypes.LARGE_SMOKE : ParticleTypes.CAMPFIRE_COSY_SMOKE, at,
+                    radius * (0.6 + RANDOM.nextDouble() * 0.4), a, RANDOM.nextDouble(), 0.04, 0.008);
+        }
+    }
+
+    /** Smoke at an angle and distance from a spot, drifting straight out. Always drawn, even far off. */
+    private static void puff(Level level, ParticleOptions kind, Vec3 at, double out, double angle, double up,
+                             double speed, double rise) {
+        double x = Math.cos(angle), z = Math.sin(angle);
+        level.addAlwaysVisibleParticle(kind, true, at.x + x * out, at.y + 0.2 + up, at.z + z * out,
+                x * speed, rise, z * speed);
     }
 
     private static void fire(Level level, WarMachine machine) {
