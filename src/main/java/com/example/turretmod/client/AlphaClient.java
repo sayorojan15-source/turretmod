@@ -33,7 +33,7 @@ public final class AlphaClient {
     private static final class Heard {
         int action = -1;
         SoundInstance sound;
-        boolean appeared;
+        boolean appeared, entered;
     }
 
     private static final Map<AlphaPredator, Heard> HEARD = new WeakHashMap<>();
@@ -44,6 +44,7 @@ public final class AlphaClient {
 
     public static void tick(AlphaPredator alpha) {
         var mc = Minecraft.getInstance();
+        BossMusic.join(alpha);
         if (mc.player == null || mc.player.distanceToSqr(alpha) > 160 * 160) return;
         Level level = alpha.level();
         Heard heard = HEARD.computeIfAbsent(alpha, key -> new Heard());
@@ -61,6 +62,21 @@ public final class AlphaClient {
                 ring(level, alpha.position(), 3, 48, 0.5);
                 ArtilleryShake.add(alpha.position(), 6F, 64, 30);
             }
+        }
+
+        // The entrance, once the warp is wholly over. Only heard by someone there as it begins.
+        int entrance = age - AlphaSpec.WARP;
+        if (!heard.entered && entrance >= 0) {
+            heard.entered = true;
+            if (entrance < 8) {
+                mc.getSoundManager().play(new EntityBoundSoundInstance(TurretMod.ALPHA_SPAWN.get(), SoundSource.HOSTILE,
+                        5F, 1F, alpha, RANDOM.nextLong()));
+            }
+        }
+        if (entrance == 16) ArtilleryShake.add(alpha.position(), 2F, 32, 10);
+        if (entrance == AlphaSpec.ENTRANCE_STAMP) {
+            ArtilleryShake.add(alpha.position(), 5F, 48, 20);
+            ring(level, alpha.position(), 3, 40, 0.35);
         }
 
         int action = alpha.deathTime > 0 ? AlphaSpec.NONE : alpha.action();

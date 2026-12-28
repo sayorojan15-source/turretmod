@@ -7,15 +7,19 @@ public final class AlphaSpec {
     public static final int NONE = 0, ROCKETS = 1, BEAM = 2, SWEEP = 3, SLAM = 4, CHEST = 5, FLAME = 6,
             THRUST = 7, CRUSH = 8, NUKE = 9, COUNT = 10;
     private static final int[] DURATION = {0, 93, 44, 59, 116, 95, 64, 80, 257, 118};
-    private static final int[] COOLDOWN = {0, 400, 900, 300, 900, 500, 400, 1200, 0, 1000};
+    private static final int[] COOLDOWN = {0, 240, 600, 220, 600, 300, 100, 500, 0, 900};
     /** Breathing space between abilities. */
-    public static final int GAP = 30;
+    public static final int GAP = 10;
 
     /**
      * The warp, over the whole 30 seconds of its sound: reality bends further and further, it arrives on the bang
      * 28 seconds in, then straightens up.
      */
     public static final int WARP = 602, APPEAR = 560;
+    /** The entrance it makes once the warp has finished, matched to the spawn recording; then it is free to fight. */
+    public static final int ENTRANCE = 78, READY = WARP + ENTRANCE;
+    /** The moment in the entrance its front foot stamps down. */
+    public static final int ENTRANCE_STAMP = 59;
     /** The death animation plays in full, then the wreck is removed. */
     public static final int DEATH = 150;
 
@@ -55,22 +59,23 @@ public final class AlphaSpec {
 
     /**
      * Which ability to start. distance is to the target, near the enemies within 9 blocks, crowd those within
-     * SWEEP_RANGE. roll is a random number from 0 to 1 so it does not repeat itself in a fixed order.
+     * SWEEP_RANGE, last the one it used before (less likely twice running). roll is from 0 to 1.
      */
-    public static int choose(int[] cooldowns, double distance, int near, int crowd, boolean crushed, float roll) {
-        // Anything out of arm's reach is closed down with the thrusters as soon as they are ready.
+    public static int choose(int[] cooldowns, double distance, int near, int crowd, boolean crushed, int last, float roll) {
+        // Anything well out of arm's reach is closed down with the thrusters as soon as they are ready.
         if (distance > THRUST_ABOVE && cooldowns[THRUST] <= 0) return THRUST;
         float[] want = new float[COUNT];
         if (crushed && distance > NUKE_RADIUS && distance <= NUKE_RANGE) want[NUKE] = 8F;
-        if (distance < SLAM_RADIUS) want[SLAM] = near > 1 ? 5F : 3F;
-        if (distance < 9 || near >= 3) want[CHEST] = near > 2 ? 4F : 2F;
-        if (distance < FLAME_RANGE - 1) want[FLAME] = 3F;
-        if (distance > 5 && distance < SWEEP_RANGE - 2) want[SWEEP] = crowd >= 3 ? 5F : 1F;
-        if (distance > 8 && distance <= ROCKET_RANGE) want[ROCKETS] = 4F;
-        if (distance > 6 && distance <= BEAM_RANGE) want[BEAM] = crowd >= 3 ? 1F : 3F;
+        if (distance < SLAM_RADIUS) want[SLAM] = near > 1 ? 6F : 4F;
+        if (distance < 9 || near >= 3) want[CHEST] = near > 2 ? 5F : 2F;
+        if (distance < FLAME_RANGE - 1) want[FLAME] = 2F; // the one that is nearly always ready
+        if (distance > 3 && distance < SWEEP_RANGE - 2) want[SWEEP] = crowd >= 3 ? 5F : 2F;
+        if (distance > 6 && distance <= ROCKET_RANGE) want[ROCKETS] = 4F;
+        if (distance > 4 && distance <= BEAM_RANGE) want[BEAM] = crowd >= 3 ? 1F : 3F;
         float total = 0;
         for (int i = 1; i < COUNT; i++) {
             if (cooldowns[i] > 0) want[i] = 0;
+            if (i == last) want[i] *= 0.35F;
             total += want[i];
         }
         float left = Math.min(0.9999F, Math.max(0F, roll)) * total;
@@ -80,5 +85,10 @@ public final class AlphaSpec {
             if (left < 0) return i;
         }
         return NONE;
+    }
+
+    /** Whether an ability is thrown at what it can see, rather than going off all round it. */
+    public static boolean aimed(int action) {
+        return action == ROCKETS || action == BEAM || action == SWEEP || action == NUKE || action == FLAME;
     }
 }

@@ -399,4 +399,24 @@ public final class AlphaRig {
                 key(AlphaSpec.WARP - AlphaSpec.APPEAR)};
         if (t >= 0 && t < AlphaSpec.WARP - AlphaSpec.APPEAR) play(p, keys, t);
     }
+
+    /**
+     * The entrance once the warp is over, keyed to the reference: the launcher swung up and out with the other fist
+     * raised, down into a hunch behind it, up again with it held high, then a stamping step forward.
+     */
+    public static void entrance(Pose p, float t) {
+        if (t >= 0 && t < AlphaSpec.ENTRANCE) play(p, ENTRANCE_KEYS, t);
+    }
+
+    private static final float[][] ENTRANCE_KEYS = {key(0),
+            key(7, HIP, -3, LEAN, -5, TWIST, 6, HEADX, -4, GY, 4, GZ, -4, GPITCH, 36, GYAW, 22, LHX, 16, LHY, 26, LHZ, 4, RFX, -3, LFX, 3),
+            key(10, HIP, -4, LEAN, -3, TWIST, 16, HEADY, -10, GY, 5, GZ, -2, GPITCH, 32, GYAW, 26, LHX, 18, LHY, 24, LHZ, 12, RFX, -3, LFX, 3),
+            key(17, HIP, -11, LEAN, 20, TWIST, -6, HEADX, 14, GX, 12, GY, -5, GZ, 12, GPITCH, -4, GYAW, 62, LHX, -18, LHY, 30, LHZ, 26, RFX, -5, LFX, 5, RFZ, -4, LFZ, 5),
+            key(28, HIP, -12, LEAN, 23, TWIST, -8, HEADX, 16, GX, 13, GY, -7, GZ, 13, GPITCH, -6, GYAW, 66, LHX, -21, LHY, 33, LHZ, 27, RFX, -5, LFX, 5, RFZ, -4, LFZ, 5),
+            key(40, HIP, -11, LEAN, 21, TWIST, -4, HEADX, 13, GX, 13, GY, -5, GZ, 12, GPITCH, -3, GYAW, 60, LHX, -20, LHY, 31, LHZ, 26, RFX, -5, LFX, 5, RFZ, -4, LFZ, 5),
+            key(47, HIP, -15, LEAN, 27, TWIST, 6, HEADX, 18, GX, 11, GY, -10, GZ, 8, GPITCH, 8, GYAW, 46, LHX, -12, LHY, 20, LHZ, 20, RFX, -6, LFX, 6, RFZ, -4, LFZ, 5),
+            key(53, HIP, -1, LEAN, -8, TWIST, 4, HEADX, -8, GY, 14, GPITCH, 22, GYAW, 4, LHX, 10, LHY, 18, LHZ, 8, RFY, 10, RFZ, 4, RFX, -4, LFX, 4, LFZ, -2),
+            key(AlphaSpec.ENTRANCE_STAMP, HIP, -9, LEAN, 16, TWIST, -16, HEADX, -4, GY, 17, GZ, -8, GPITCH, 30, LHX, 14, LHY, -6, LHZ, 24, RFZ, 15, LFZ, -9, RFX, -4, LFX, 5),
+            key(66, HIP, -10, LEAN, 18, TWIST, -18, HEADX, -6, GY, 18, GZ, -9, GPITCH, 32, LHX, 16, LHY, -8, LHZ, 26, RFZ, 15, LFZ, -9, RFX, -4, LFX, 5),
+            key(AlphaSpec.ENTRANCE)};
 }

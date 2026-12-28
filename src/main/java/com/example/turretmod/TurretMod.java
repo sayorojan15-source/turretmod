@@ -216,6 +216,8 @@ public class TurretMod {
             ENTITIES.register("alpha_missile", () -> EntityType.Builder.<AlphaMissile>of(AlphaMissile::new, MobCategory.MISC)
                     .sized(0.4F, 0.4F).clientTrackingRange(12).updateInterval(20).noSave().build("alpha_missile"));
     public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_WARP = sound("alpha_warp");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_SPAWN = sound("alpha_spawn");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_MUSIC = sound("alpha_music");
     public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_STEP = sound("alpha_step");
     public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_ROCKET = sound("alpha_rocket");
     public static final DeferredHolder<SoundEvent, SoundEvent> ALPHA_BEAM = sound("alpha_beam");

@@ -34,7 +34,7 @@ public final class AlphaAnim {
                      float dying, float time) {
         AlphaRig.Pose p = new AlphaRig.Pose();
         float pixels = blocks * 16F / AlphaSpec.SCALE + Math.abs(turned) * 0.25F;
-        boolean walking = dying < 0 && action == AlphaSpec.NONE && arrived >= AlphaSpec.WARP - AlphaSpec.APPEAR;
+        boolean walking = dying < 0 && action == AlphaSpec.NONE && arrived >= AlphaSpec.READY - AlphaSpec.APPEAR;
         amount += ((walking ? Math.min(1F, pixels / 0.8F) : 0F) - amount) * 0.22F;
         float before = phase;
         phase = wrap(phase + pixels / (2F * STRIDE));
@@ -75,6 +75,9 @@ public final class AlphaAnim {
         } else if (arrived < AlphaSpec.WARP - AlphaSpec.APPEAR) {
             next = -2;
             AlphaRig.arrive(p, arrived);
+        } else if (arrived < AlphaSpec.READY - AlphaSpec.APPEAR) {
+            next = -3;
+            AlphaRig.entrance(p, arrived - (AlphaSpec.WARP - AlphaSpec.APPEAR));
         } else {
             next = 0;
             c[AlphaRig.HEADY] += Math.max(-35F, Math.min(35F, head));

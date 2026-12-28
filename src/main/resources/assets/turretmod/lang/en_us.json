@@ -245,6 +245,7 @@
  "death.attack.turretmod.alpha": "%1$s was destroyed by %2$s",
  "death.attack.turretmod.alpha_nuke": "%1$s was erased by %2$s's warhead",
  "subtitles.turretmod.alpha_warp": "Space tears open",
+"subtitles.turretmod.alpha_spawn": "Alpha Predator powers up",
  "subtitles.turretmod.alpha_step": "Alpha Predator steps",
  "subtitles.turretmod.alpha_rocket": "Alpha Predator fires rockets",
  "subtitles.turretmod.alpha_beam": "Eye lasers fire",

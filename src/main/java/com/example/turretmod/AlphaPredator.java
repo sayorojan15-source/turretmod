@@ -37,6 +37,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -77,7 +78,9 @@ public class AlphaPredator extends PathfinderMob {
     private LivingEntity target;
     private Vec3 leapFrom, leapTo;
     private double leapHeight;
-    private int gap, stuck;
+    private int gap, stuck, pending, waiting, last, blind, orbit = 1;
+    private LivingEntity ignored;
+    private int ignoredFor;
     private float facing;
     private Vec3 lastSpot = Vec3.ZERO;
     /** False until the constructor is done, so that setting the starting health does not count as damage. */
@@ -95,6 +98,10 @@ public class AlphaPredator extends PathfinderMob {
         super(type, level);
         setPersistenceRequired();
         xpReward = 500;
+        // Wades and walks through brush rather than hunting for a way round it.
+        setPathfindingMalus(PathType.WATER, 0F);
+        setPathfindingMalus(PathType.LEAVES, 0F);
+        setPathfindingMalus(PathType.DANGER_FIRE, 0F);
         bar.setVisible(false);
         ready = true;
     }
@@ -143,7 +150,7 @@ public class AlphaPredator extends PathfinderMob {
     }
 
     public boolean warping() { return age() < AlphaSpec.APPEAR; }
-    public boolean arriving() { return age() < AlphaSpec.WARP; }
+    public boolean arriving() { return age() < AlphaSpec.READY; }
     public int action() { return entityData.get(ACTION); }
     public Vector3f aim() { return entityData.get(AIM); }
     public boolean crushed() { return entityData.get(CRUSHED); }
@@ -196,6 +203,7 @@ public class AlphaPredator extends PathfinderMob {
         if (arriving()) {
             getNavigation().stop();
             if (age() == AlphaSpec.APPEAR) burstIn(level);
+            if (age() == AlphaSpec.WARP + AlphaSpec.ENTRANCE_STAMP) dust(level, position().add(heading(0).scale(2)), 4, 140);
             return;
         }
         if (crushDue) {
@@ -209,50 +217,90 @@ public class AlphaPredator extends PathfinderMob {
             return;
         }
         if (gap > 0) gap--;
+        if (ignoredFor > 0 && --ignoredFor == 0) ignored = null;
         if (target != null && !valid(target)) target = null;
         if (tickCount % 20 == 0) drawAggro(level);
         if (target == null || tickCount % 20 == 0) target = findTarget();
         if (target == null) {
+            pending = AlphaSpec.NONE;
             getNavigation().stop();
             return;
         }
         double distance = flat(target);
         boolean sees = sees(target);
+        blind = sees ? 0 : blind + 1;
+        if (blind > 120) { // cannot be got at: fight something else for a while
+            ignored = target;
+            ignoredFor = 200;
+            blind = 0;
+            target = findTarget();
+            return;
+        }
         getLookControl().setLookAt(target, 10F, 30F);
-        if (gap <= 0) {
-            List<LivingEntity> close = around(position(), 9);
-            int next = AlphaSpec.choose(cooldowns, distance, close.size(), around(position(), AlphaSpec.SWEEP_RANGE).size(),
-                    crushed(), random.nextFloat());
-            boolean needsSight = next == AlphaSpec.BEAM || next == AlphaSpec.SWEEP || next == AlphaSpec.ROCKETS
-                    || next == AlphaSpec.NUKE || next == AlphaSpec.FLAME;
-            if (next != AlphaSpec.NONE && (!needsSight || sees)) {
-                // The blasts that go all round start at once; everything aimed waits until it has turned.
-                boolean aimed = needsSight;
-                if (!aimed || face(target.position(), 12F)) {
-                    begin(level, next);
-                    return;
-                }
-                return; // still turning
+
+        if (pending == AlphaSpec.NONE && gap <= 0 && tickCount % 4 == 0) {
+            int next = AlphaSpec.choose(cooldowns, distance, around(position(), 9).size(),
+                    around(position(), AlphaSpec.SWEEP_RANGE).size(), crushed(), last, random.nextFloat());
+            if (next != AlphaSpec.NONE && (sees || !AlphaSpec.aimed(next))) {
+                pending = next;
+                waiting = 0;
             }
         }
-        if (!sees || distance > 9) {
-            if (tickCount % 10 == 0) getNavigation().moveTo(target, 1.0);
-        } else {
-            getNavigation().stop();
-            face(target.position(), 5F);
+        if (pending != AlphaSpec.NONE) {
+            // The blasts that go all round start at once; everything aimed waits until it has turned to it.
+            if (!AlphaSpec.aimed(pending) || sees && face(target.position(), 14F)) {
+                int action = pending;
+                pending = AlphaSpec.NONE;
+                begin(level, action);
+            } else if (++waiting > 30 || !sees) {
+                pending = AlphaSpec.NONE; // lost the shot: think again
+            }
+            return;
         }
-        watchForStuck(level, distance);
+        move(distance, sees);
+        watchForStuck(level);
     }
 
-    /** Wants to walk but is getting nowhere: jump clear with the thrusters. */
-    private void watchForStuck(ServerLevel level, double distance) {
-        if (tickCount % 40 != 0) return;
-        boolean trying = distance > 9 && position().distanceToSqr(lastSpot) < 0.6;
+    /** Between attacks it never just stands: it closes in, gives ground when crowded, or circles. */
+    private void move(double distance, boolean sees) {
+        if (!sees || distance > 10) {
+            if (stuck == 0 && (tickCount % 10 == 0 || getNavigation().isDone())) getNavigation().moveTo(target, 1.0);
+            return;
+        }
+        if (tickCount % 10 != 0 && !getNavigation().isDone()) return;
+        double a = Math.atan2(getZ() - target.getZ(), getX() - target.getX());
+        double radius = distance < 4.5 ? 8 : 7;
+        double turn = distance < 4.5 ? 0.2 : 0.7;
+        for (int i = 0; i < 2; i++) {
+            Vec3 spot = floor(new Vec3(target.getX() + Math.cos(a + turn * orbit) * radius, getY(),
+                    target.getZ() + Math.sin(a + turn * orbit) * radius));
+            if (spot != null && getNavigation().moveTo(spot.x, spot.y, spot.z, 0.85)) return;
+            orbit = -orbit; // something is in the way on that side
+        }
+        face(target.position(), 5F);
+    }
+
+    /** Wants to walk but is getting nowhere: step aside, then hop, then jump clear on the thrusters. */
+    private void watchForStuck(ServerLevel level) {
+        if (tickCount % 15 != 0) return;
+        boolean trying = !getNavigation().isDone() && position().distanceToSqr(lastSpot) < 0.5
+                || getNavigation().isDone() && flat(target) > 12;
         lastSpot = position();
         stuck = trying ? stuck + 1 : 0;
-        if (stuck >= 2 && cooldowns[AlphaSpec.THRUST] == 0) {
+        if (stuck == 1) {
+            orbit = -orbit;
+            double a = Math.atan2(target.getZ() - getZ(), target.getX() - getX()) + orbit * Math.PI / 2;
+            Vec3 aside = floor(position().add(Math.cos(a) * 6, 0, Math.sin(a) * 6));
+            if (aside != null) getNavigation().moveTo(aside.x, aside.y, aside.z, 1.0);
+        } else if (stuck == 2) {
+            getJumpControl().jump();
+            getNavigation().moveTo(target, 1.0);
+        } else if (stuck >= 3) {
+            // Boxed in: the thrusters go off even if they are still recharging, but not over and over.
+            if (cooldowns[AlphaSpec.THRUST] <= AlphaSpec.cooldown(AlphaSpec.THRUST) - 160) {
+                begin(level, AlphaSpec.THRUST);
+            }
             stuck = 0;
-            begin(level, AlphaSpec.THRUST);
         }
     }
 
@@ -290,6 +338,7 @@ public class AlphaPredator extends PathfinderMob {
             return;
         }
         cooldowns[action] = AlphaSpec.cooldown(action); // counted from the start of the ability
+        last = action;
         entityData.set(ACTION, action);
         entityData.set(STARTED, (int) level.getGameTime());
         facing = yBodyRot;
@@ -676,8 +725,9 @@ public class AlphaPredator extends PathfinderMob {
         LivingEntity best = null;
         double score = Double.MAX_VALUE;
         for (LivingEntity other : level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(64, 24, 64), this::valid)) {
-            double value = distanceTo(other) + (sees(other) ? 0 : 100)
-                    - (other == target ? 4 : 0);
+            if (other == ignored) continue;
+            // Stays on what it is fighting unless something else is clearly the better choice.
+            double value = distanceTo(other) + (sees(other) ? 0 : 100) - (other == target ? 9 : 0);
             if (value < score) {
                 score = value;
                 best = other;
@@ -786,6 +836,9 @@ public class AlphaPredator extends PathfinderMob {
 
     @Override
     public boolean isPushable() { return false; }
+
+    @Override
+    public int getMaxFallDistance() { return 8; }
 
     @Override
     protected void doPush(Entity entity) {

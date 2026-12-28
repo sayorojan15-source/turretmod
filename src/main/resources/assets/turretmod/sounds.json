@@ -743,6 +743,23 @@
    }
   ]
  },
+ "alpha_spawn": {
+  "subtitle": "subtitles.turretmod.alpha_spawn",
+  "sounds": [
+   {
+    "name": "turretmod:alpha_spawn",
+    "attenuation_distance": 96
+   }
+  ]
+ },
+ "alpha_music": {
+  "sounds": [
+   {
+    "name": "turretmod:alpha_music",
+    "stream": true
+   }
+  ]
+ },
  "alpha_rocket": {
   "subtitle": "subtitles.turretmod.alpha_rocket",
   "sounds": [
