@@ -14,12 +14,14 @@ public final class AlphaRig {
     public static final float NECK_Y = 82F, NECK_Z = 8F;
 
     public static final float LAUNCHER_SIZE = 1.14F;
+    /** Where the core sits, inside the chest behind the two doors (torso space). */
+    public static final float CORE_Y = 67F, CORE_Z = 10.8F;
 
     // channels
     static final int HIP = 0, LEAN = 1, TWIST = 2, ROLL = 3, HEADX = 4, HEADY = 5, LHX = 6, LHY = 7, LHZ = 8,
             GX = 9, GY = 10, GZ = 11, GPITCH = 12, GYAW = 13, GROLL = 14, RFX = 15, RFY = 16, RFZ = 17,
             LFX = 18, LFY = 19, LFZ = 20, FREE = 21, RHX = 22, RHY = 23, RHZ = 24, PLANT = 25, CORE = 26,
-            CHANNELS = 27;
+            DOOR = 27, CHANNELS = 28;
 
     /** Standing: everything an animation changes is measured from this. */
     private static final float[] REST = new float[CHANNELS];
@@ -165,6 +167,12 @@ public final class AlphaRig {
             out.add(new Placed("foot", WarRig.move(ax, ay, az)));
         }
         out.add(new Placed("torso", torso(p)));
+        float swung = 112F * Math.max(0F, Math.min(1F, c[DOOR]));
+        for (int i = 0; i < 2; i++) {
+            float hinge = i == 0 ? -11F : 11F;
+            out.add(new Placed(i == 0 ? "door_r" : "door_l", chain(torso(p), WarRig.move(hinge, 0, 14F),
+                    WarRig.turnY(i == 0 ? -swung : swung), WarRig.move(-hinge, 0, -14F))));
+        }
         out.add(new Placed("head", head(p)));
         for (int side = 0; side < 2; side++) {
             float[][] bones = armBones(p, side);
@@ -175,11 +183,14 @@ public final class AlphaRig {
         }
         out.add(new Placed("launcher", launcher(p)));
         if (!coreGone) {
-            float[] chest = WarRig.apply(torso(p), 0, 57F, 16F);
+            float[] chest = WarRig.apply(torso(p), 0, CORE_Y, CORE_Z);
             float[] held = WarRig.apply(armBones(p, 1)[2], 0, -14F, 9F);
             float k = Math.max(0F, Math.min(1F, c[CORE]));
-            out.add(new Placed("core", WarRig.move(chest[0] + (held[0] - chest[0]) * k, chest[1] + (held[1] - chest[1]) * k,
-                    chest[2] + (held[2] - chest[2]) * k)));
+            float[] m = torso(p).clone(); // sits square in the chest, and stays so in the fist
+            m[3] = chest[0] + (held[0] - chest[0]) * k;
+            m[7] = chest[1] + (held[1] - chest[1]) * k;
+            m[11] = chest[2] + (held[2] - chest[2]) * k;
+            out.add(new Placed("core", m));
         }
         float[] big = scale(AlphaSpec.SCALE);
         out.replaceAll(placed -> new Placed(placed.part(), WarRig.mul(big, placed.m())));
@@ -195,6 +206,12 @@ public final class AlphaRig {
     /** The mouth of one of the eight tubes, scaled. */
     public static float[] tube(Pose p, int index) {
         float[] at = WarRig.apply(launcher(p), (index % 2 == 0 ? -5.8F : 5.8F), 13.5F - (index / 2) * 9F, 42F);
+        return WarRig.apply(scale(AlphaSpec.SCALE), at[0], at[1], at[2]);
+    }
+
+    /** The hollow in the chest where the core seats, scaled. */
+    public static float[] socket(Pose p) {
+        float[] at = WarRig.apply(torso(p), 0, CORE_Y, 15F);
         return WarRig.apply(scale(AlphaSpec.SCALE), at[0], at[1], at[2]);
     }
 
@@ -310,13 +327,17 @@ public final class AlphaRig {
                 key(56, HIP, -15, LEAN, 30, HEADX, 20, LHX, -36, LHY, 22, LHZ, 17, GX, -20, GY, -64, GZ, 16, GPITCH, -90, PLANT, 1, FREE, 1, RHX, 34, RHY, 22, RHZ, 16),
                 key(80, HIP, -16, LEAN, 32, ROLL, 4, HEADX, 22, LHX, -35, LHY, 23, LHZ, 17, GX, -20, GY, -64, GZ, 16, GPITCH, -90, PLANT, 1, FREE, 1, RHX, 35, RHY, 23, RHZ, 16),
                 key(92, HIP, -12, LEAN, 16, TWIST, 12, HEADX, 8, LHX, -34, LHY, 24, LHZ, 18, GX, -20, GY, -64, GZ, 16, GPITCH, -90, PLANT, 1),
-                key(108, HIP, -5, LEAN, -2, HEADX, -4, LHX, -36, LHY, 24, LHZ, 20, GY, -8, CORE, 0.1F),
-                // pulls the core out and holds it high
-                key(125, HIP, -6, LEAN, -10, TWIST, 12, HEADX, -10, LHX, -26, LHY, 30, LHZ, 40, GY, -4, CORE, 1),
-                key(140, HIP, -7, LEAN, -8, TWIST, -12, HEADX, -6, LHX, -18, LHY, 56, LHZ, 32, GY, -4, CORE, 1, RFZ, -5, LFZ, 5),
-                key(155, HIP, -12, LEAN, 14, HEADX, 14, LHX, -30, LHY, 32, LHZ, 34, GY, -10, CORE, 1, RFZ, -5, LFZ, 5, RFX, -4, LFX, 4),
-                key(163, HIP, -4, LEAN, -22, ROLL, 8, HEADX, -24, LHX, 22, LHY, 40, LHZ, 0, GY, 10, GX, -10, GPITCH, 26, CORE, 1, LFZ, -8, RFZ, 3),
-                key(185, HIP, -12, LEAN, 16, HEADX, 14, LHX, -4, LHY, 10, LHZ, 12, GY, -12, CORE, 1),
+                // the chest splits open as it draws the arm back, then the hand goes in after the core
+                key(101, HIP, -5, LEAN, -8, HEADX, 8, LHX, -12, LHY, 26, LHZ, 30, GX, -20, GY, -64, GZ, 16, GPITCH, -90, PLANT, 1, DOOR, 0.7F),
+                key(108, HIP, -5, LEAN, -8, HEADX, 12, LHX, -31, LHY, 17, LHZ, 16, GX, -20, GY, -64, GZ, 16, GPITCH, -90, PLANT, 1, DOOR, 1),
+                key(113, HIP, -6, LEAN, -4, HEADX, 16, LHX, -32, LHY, 17, LHZ, -2, GX, -20, GY, -64, GZ, 16, GPITCH, -90, PLANT, 1, DOOR, 1),
+                key(119, HIP, -7, LEAN, -2, HEADX, 17, LHX, -32, LHY, 17, LHZ, -2, GX, -20, GY, -64, GZ, 16, GPITCH, -90, PLANT, 1, CORE, 1, DOOR, 1),
+                // rips it out
+                key(127, HIP, -7, LEAN, -16, TWIST, 12, HEADX, -12, LHX, -32, LHY, 20, LHZ, 27, GY, -4, CORE, 1, DOOR, 1),
+                key(140, HIP, -7, LEAN, -8, TWIST, -12, HEADX, -6, LHX, -18, LHY, 56, LHZ, 32, GY, -4, CORE, 1, RFZ, -5, LFZ, 5, DOOR, 1),
+                key(155, HIP, -12, LEAN, 14, HEADX, 14, LHX, -30, LHY, 32, LHZ, 34, GY, -10, CORE, 1, RFZ, -5, LFZ, 5, RFX, -4, LFX, 4, DOOR, 1),
+                key(163, HIP, -4, LEAN, -22, ROLL, 8, HEADX, -24, LHX, 22, LHY, 40, LHZ, 0, GY, 10, GX, -10, GPITCH, 26, CORE, 1, LFZ, -8, RFZ, 3, DOOR, 1),
+                key(185, HIP, -12, LEAN, 16, HEADX, 14, LHX, -4, LHY, 10, LHZ, 12, GY, -12, CORE, 1, DOOR, 1),
                 // powered up: straightens, roars, steps into it
                 key(210, HIP, -2, LEAN, -16, HEADX, -22, LHX, 20, LHY, 36, LHZ, 4, GY, 10, GX, -10, GPITCH, 24, LFZ, 10, RFZ, -7),
                 key(235, HIP, -5, LEAN, -10, HEADX, -14, LHX, 18, LHY, 30, LHZ, 8, GY, 6, GX, -8, GPITCH, 16, LFZ, 10, RFZ, -7),
@@ -380,7 +401,8 @@ public final class AlphaRig {
             p.spin = WarRig.ramp(t, 8, 62) * 360F * 7F;
             p.c[LHY] += (float) Math.sin(t * 2.4F) * 0.8F * fast;
         } else if (action == AlphaSpec.CRUSH) {
-            float shake = WarRig.ramp(t, 140, 156) * (1F - WarRig.ramp(t, 158, 161)) + 0.6F * (1F - WarRig.ramp(t, 6, 26));
+            float shake = WarRig.ramp(t, 140, 156) * (1F - WarRig.ramp(t, 158, 161)) + 0.6F * (1F - WarRig.ramp(t, 6, 26))
+                    + 0.7F * WarRig.ramp(t, 111, 115) * (1F - WarRig.ramp(t, 119, 122));
             p.c[ROLL] += (float) Math.sin(t * 2.9F) * 2.2F * shake;
             p.c[LHX] += (float) Math.sin(t * 3.7F) * 1.3F * shake;
         }

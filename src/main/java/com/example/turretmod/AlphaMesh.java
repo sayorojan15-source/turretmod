@@ -172,6 +172,19 @@ public final class AlphaMesh {
         }
     }
 
+    /** A thick orange wire on the same kind of curve, ribbed all along. */
+    private static void wire(double r, double[] a, double[] b, double[] c, double[] d) {
+        int n = 18;
+        double[] last = a;
+        for (int i = 1; i <= n; i++) {
+            double t = i / (double) n, s = 1 - t;
+            double[] p = new double[3];
+            for (int k = 0; k < 3; k++) p[k] = s * s * s * a[k] + 3 * s * s * t * b[k] + 3 * s * t * t * c[k] + t * t * t * d[k];
+            strut(i % 2 == 0 ? ORANGE : RUST, r * (i % 2 == 0 ? 0.82 : 0.62), last[0], last[1], last[2], p[0], p[1], p[2]);
+            last = p;
+        }
+    }
+
     private static double[] d(double x, double y, double z) {
         return new double[]{x, y, z};
     }
@@ -181,6 +194,7 @@ public final class AlphaMesh {
         legs();
         torso();
         collar();
+        doors();
         head();
         core();
         arms();
@@ -264,27 +278,28 @@ public final class AlphaMesh {
     private static void torso() {
         begin("torso");
         box(CHAR, -10, 46, -10, 10, 56, 9);                      // waist
-        wedge(RED, 14, 52, -13, 11, 24, 64, -17, 14);
-        wedge(RED, 24, 64, -17, 14, 27, 76, -18, 12);
+        wedge(RED, 14, 52, -13, 8, 24, 64, -17, 8);
+        wedge(RED, 24, 64, -17, 8, 27, 76, -18, 8);
         wedge(DEEP, 27, 76, -18, 12, 20, 84, -16, 3);
         for (int side = -1; side <= 1; side += 2) {
-            // chest plates, angled either side of the neck
-            double lo = Math.min(side * 3, side * 21), hi = Math.max(side * 3, side * 21);
-            plate(ROSE, lo, hi, 12, 80, 16, 76, 17.5, 68, 15, 64, 11, 66, 11, 79);
+            // the outer chest plates; the middle of the chest is the two doors over the core
+            double lo = Math.min(side * 11, side * 22), hi = Math.max(side * 11, side * 22);
+            plate(ROSE, lo, hi, 8, 80, 16, 76, 17.5, 68, 15, 64, 8, 62, 8, 79);
             box(AMBER, side * 17 - 1.4, 66, 16.2, side * 17 + 1.4, 67.2, 17.6);
-            strut(DEEP, 0.9, side * 4, 78, 17, side * 9, 64, 17.6);
+            box(RED, Math.min(0, side * 11), 74, 8, Math.max(0, side * 11), 80, 14);     // over the hollow
+            box(RED, Math.min(0, side * 14), 52, 8, Math.max(0, side * 14), 60, 12);     // under it
             strut(CHAR, 1.6, side * 10, 80, 6, side * 14, 88, 2);        // collar prongs
             armour(DEEP, Math.min(side * 18, side * 26), 54, 2, Math.max(side * 18, side * 26), 66, 14, 2);
-            // three white shells with orange bands, slung at each side of the waist
-            for (int i = 0; i < 3; i++) {
-                double x = side * (11.5 + i * 4.4), y = 56.5 + i * 1.6, z = 16.5 - i * 1.4;
-                tube(WHITE, 1, x, 0, z, y - 5, y + 2.4, 2.1, 8);
-                tube(ORANGE, 1, x, 0, z, y - 2.6, y - 0.6, 2.35, 8);
-                tube(ORANGE, 1, x, 0, z, y + 2.4, y + 4.2, 1.7, 8);
-                tube(RUST, 1, x, 0, z, y + 4.2, y + 5.4, 0.9, 6);
-                tube(CHAR, 1, x, 0, z, y - 6, y - 5, 2.4, 8);
+            // the thick ribbed orange wires: out from each side under the chest and down into the abdomen
+            double[] p0 = d(side * 20, 63, 6), p1 = d(side * 23, 53, 19), p2 = d(side * 14, 50, 19), p3 = d(side * 5, 53, 14);
+            wire(2.9, p0, p1, p2, p3);
+            for (double t : new double[]{0.3, 0.5, 0.7}) {         // white tipped plugs standing on it
+                double u = 1 - t;
+                double[] q = new double[3];
+                for (int k = 0; k < 3; k++) q[k] = u * u * u * p0[k] + 3 * u * u * t * p1[k] + 3 * u * t * t * p2[k] + t * t * t * p3[k];
+                tube(ORANGE, 1, q[0], 0, q[2], q[1] + 1.4, q[1] + 4.2, 1.6, 8);
+                tube(WHITE, 1, q[0], 0, q[2], q[1] + 4.2, q[1] + 5.6, 1.3, 8);
             }
-            box(CHAR, Math.min(side * 9, side * 23), 54, 10, Math.max(side * 9, side * 23), 57, 14);
             // two yellow cables a side, arching up out of the back and in behind the head
             hose(1.7, d(side * 3.2, 66, -21), d(side * 4.5, 100, -36), d(side * 4, 114, -16), d(side * 3, 92, -10));
             hose(1.7, d(side * 8.2, 68, -19), d(side * 12, 96, -34), d(side * 10, 108, -17), d(side * 7, 90, -10));
@@ -303,12 +318,19 @@ public final class AlphaMesh {
             wedgeAt(WHITE, side * 48.5, 104, -7, 2.0, side * 50, 109, -7.6, 1.3);
             wedgeAt(RED, side * 50, 109, -7.6, 1.3, side * 52, 116, -8.4, 0.15);
         }
-        // the black hexagon plate that holds the core
+        // the hollow in the chest, black, with a red glow round where the core seats
+        box(BLACK, -11, 60, 7.6, 11, 74, 8.2);
         for (int i = 0; i < 6; i++) {
-            double a = Math.PI / 6 + i * Math.PI / 3, b = a + Math.PI / 3;
-            strut(CHAR, 2.3, Math.cos(a) * 9, 57 + Math.sin(a) * 9, 16.5, Math.cos(b) * 9, 57 + Math.sin(b) * 9, 16.5);
+            double a = i * Math.PI / 3, c = a + Math.PI / 3;
+            strut(EYE, 0.5, Math.cos(a) * 6.2, 67 + Math.sin(a) * 6.2, 8.5, Math.cos(c) * 6.2, 67 + Math.sin(c) * 6.2, 8.5);
         }
-        tube(BLACK, 2, 0, 57, 0, 10, 14.6, 8.6, 6);
+        // the black faceted abdomen the wires run into
+        for (int i = 0; i < 6; i++) {
+            double a = Math.PI / 6 + i * Math.PI / 3, c = a + Math.PI / 3;
+            strut(CHAR, 2.0, Math.cos(a) * 7, 52 + Math.sin(a) * 7, 14, Math.cos(c) * 7, 52 + Math.sin(c) * 7, 14);
+        }
+        tube(BLACK, 2, 0, 52, 0, 9, 13.6, 6.8, 6);
+        tube(DEEP, 2, 0, 52, 0, 13.6, 14.4, 2.2, 4);
         // black spine column down the back
         for (int i = 0; i < 6; i++) {
             double y = 84 - i * 6.4;
@@ -402,9 +424,20 @@ public final class AlphaMesh {
         loft(mat, low, high);
     }
 
+    /** The two halves of the chest front, hinged at their outer edges (x = -11 and 11, z = 14). */
+    private static void doors() {
+        for (int side = -1; side <= 1; side += 2) {
+            begin(side < 0 ? "door_r" : "door_l");
+            double lo = Math.min(side * 0.25, side * 11), hi = Math.max(side * 0.25, side * 11);
+            plate(ROSE, lo, hi, 14, 74, 17.5, 72, 19, 66, 17, 60, 14, 60);
+            strut(DEEP, 0.7, side * 2, 73, 18, side * 8, 61.5, 18);
+            box(CHAR, lo + 0.6, 61, 13.6, hi - 0.6, 73, 14);                  // the inside face
+        }
+    }
+
     private static void core() {
         begin("core"); // centred on the origin
-        for (int i = 0; i < 3; i++) tube(i == 0 ? CHAR : i == 1 ? RED : EYE, 2, 0, 0, 0, -2 + i, 2 + i * 1.2, 5.5 - i * 1.8, 6);
+        for (int i = 0; i < 3; i++) tube(i == 0 ? CHAR : i == 1 ? RED : EYE, 2, 0, 0, 0, -2 + i, 2 + i * 1.2, 6.3 - i * 2.1, 6);
         box(HOT, -0.8, -0.8, 4, 0.8, 0.8, 5);
     }
 

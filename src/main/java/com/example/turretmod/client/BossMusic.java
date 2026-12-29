@@ -17,6 +17,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.sound.PlaySoundEvent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -33,8 +34,17 @@ public final class BossMusic {
     private static final List<LivingEntity> BOSSES = new ArrayList<>();
     private static Track track;
     private static int wait; // not asked for again at once if it would not start
+    private static boolean quiet;
 
     private BossMusic() {}
+
+    /** While a theme is on, no other music or record may start. */
+    @SubscribeEvent
+    public static void onSound(PlaySoundEvent event) {
+        SoundInstance sound = event.getSound();
+        if (!quiet || sound == null || sound instanceof Track) return;
+        if (sound.getSource() == SoundSource.MUSIC || sound.getSource() == SoundSource.RECORDS) event.setSound(null);
+    }
 
     /** Bosses report in from their client tick. */
     static void join(LivingEntity boss) {
@@ -45,6 +55,7 @@ public final class BossMusic {
     public static void tick(ClientTickEvent.Post event) {
         var mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) {
+            quiet = false;
             stop();
             BOSSES.clear();
             return;
@@ -78,8 +89,13 @@ public final class BossMusic {
         int choice = MusicPriority.choose(warAt, alphaAt, current);
         LivingEntity wanted = choice == MusicPriority.WAR ? war : choice == MusicPriority.ALPHA ? alpha : null;
 
+        quiet = playing || wanted != null;
+        if (quiet) {
+            // Nothing else is heard behind a theme: not the game's music, not a jukebox.
+            mc.getMusicManager().stopPlaying();
+            mc.getSoundManager().stop(null, SoundSource.RECORDS);
+        }
         if (playing) {
-            mc.getMusicManager().stopPlaying(); // the game's own music stays out of the way
             if (track.boss == wanted) {
                 track.fading = false;
             } else if (wanted instanceof WarMachine) {
@@ -118,6 +134,9 @@ public final class BossMusic {
             track = new Track(boss, TurretMod.ALPHA_MUSIC.get(), true, 0F); // swells in
         }
         wait = 100;
+        quiet = true;
+        // Whatever else is already on the Music slider, the game's or another mod's, is cut before ours begins.
+        Minecraft.getInstance().getSoundManager().stop(null, SoundSource.MUSIC);
         Minecraft.getInstance().getSoundManager().play(track);
     }
 

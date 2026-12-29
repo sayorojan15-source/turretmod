@@ -238,6 +238,11 @@ public final class AlphaFx {
             case AlphaSpec.CRUSH -> {
                 float[] hand = blocks(AlphaRig.leftHand(p, 14F));
                 float age = t - AlphaSpec.CRUSH_BOOM;
+                if (t >= 112 && t < 140) { // the torn mountings spit sparks as the core comes away
+                    float[] socket = blocks(AlphaRig.socket(p));
+                    add(f, FLARE, socket, 1.3F * (1F - WarRig.ramp(t, 127, 140)), time * 9F, 1F, true);
+                    sparks(f, socket, 1.6F, 0.35F, t >= 119 && t < 128 ? 16 : 6, time, 43);
+                }
                 if (t >= 118 && age < 0) {
                     float k = (t - 118F) / (AlphaSpec.CRUSH_BOOM - 118F);
                     add(f, FLARE, hand, 1F + 1.8F * k + 0.2F * sin(time * 4F), 0F, 1F, true);
