@@ -390,33 +390,30 @@ public final class AlphaRig {
         play(p, DYING, Math.min(since, 150F));
     }
 
-    /** The straightening up after it has torn through the warp. t is ticks since it appeared. */
-    public static void arrive(Pose p, float t) {
-        float[][] keys = {key(0, HIP, -16, LEAN, 30, HEADX, 20, GY, -20, LHY, 4, LHZ, 20, RFX, -6, LFX, 6),
-                key(12, HIP, -15, LEAN, 26, HEADX, 14, GY, -18, LHY, 4, LHZ, 18, RFX, -6, LFX, 6),
-                key(26, HIP, 0, LEAN, -16, HEADX, -24, GY, 10, GX, -10, GPITCH, 24, LHX, 20, LHY, 36, RFX, -3, LFX, 3),
-                key(36, HIP, -3, LEAN, -10, HEADX, -14, GY, 6, GX, -8, GPITCH, 16, LHX, 18, LHY, 30, RFX, -3, LFX, 3),
-                key(AlphaSpec.WARP - AlphaSpec.APPEAR)};
-        if (t >= 0 && t < AlphaSpec.WARP - AlphaSpec.APPEAR) play(p, keys, t);
-    }
-
     /**
-     * The entrance once the warp is over, keyed to the reference: the launcher swung up and out with the other fist
-     * raised, down into a hunch behind it, up again with it held high, then a stamping step forward.
+     * The spawn animation, the only one it plays on arriving. Each key is a frame of the reference clip
+     * (51.06 s onwards, one tick is 1/20 s): the joints were solved against the points seen in that frame.
+     * t runs from -LEAD, so that it is already in the first frame's pose when the sound begins.
      */
     public static void entrance(Pose p, float t) {
-        if (t >= 0 && t < AlphaSpec.ENTRANCE) play(p, ENTRANCE_KEYS, t);
+        if (t >= -AlphaSpec.ENTRANCE_LEAD && t < AlphaSpec.ENTRANCE) play(p, ENTRANCE_KEYS, t);
     }
 
-    private static final float[][] ENTRANCE_KEYS = {key(0),
-            key(7, HIP, -3, LEAN, -5, TWIST, 6, HEADX, -4, GY, 4, GZ, -4, GPITCH, 36, GYAW, 22, LHX, 16, LHY, 26, LHZ, 4, RFX, -3, LFX, 3),
-            key(10, HIP, -4, LEAN, -3, TWIST, 16, HEADY, -10, GY, 5, GZ, -2, GPITCH, 32, GYAW, 26, LHX, 18, LHY, 24, LHZ, 12, RFX, -3, LFX, 3),
-            key(17, HIP, -11, LEAN, 20, TWIST, -6, HEADX, 14, GX, 12, GY, -5, GZ, 12, GPITCH, -4, GYAW, 62, LHX, -18, LHY, 30, LHZ, 26, RFX, -5, LFX, 5, RFZ, -4, LFZ, 5),
-            key(28, HIP, -12, LEAN, 23, TWIST, -8, HEADX, 16, GX, 13, GY, -7, GZ, 13, GPITCH, -6, GYAW, 66, LHX, -21, LHY, 33, LHZ, 27, RFX, -5, LFX, 5, RFZ, -4, LFZ, 5),
-            key(40, HIP, -11, LEAN, 21, TWIST, -4, HEADX, 13, GX, 13, GY, -5, GZ, 12, GPITCH, -3, GYAW, 60, LHX, -20, LHY, 31, LHZ, 26, RFX, -5, LFX, 5, RFZ, -4, LFZ, 5),
-            key(47, HIP, -15, LEAN, 27, TWIST, 6, HEADX, 18, GX, 11, GY, -10, GZ, 8, GPITCH, 8, GYAW, 46, LHX, -12, LHY, 20, LHZ, 20, RFX, -6, LFX, 6, RFZ, -4, LFZ, 5),
-            key(53, HIP, -1, LEAN, -8, TWIST, 4, HEADX, -8, GY, 14, GPITCH, 22, GYAW, 4, LHX, 10, LHY, 18, LHZ, 8, RFY, 10, RFZ, 4, RFX, -4, LFX, 4, LFZ, -2),
-            key(AlphaSpec.ENTRANCE_STAMP, HIP, -9, LEAN, 16, TWIST, -16, HEADX, -4, GY, 17, GZ, -8, GPITCH, 30, LHX, 14, LHY, -6, LHZ, 24, RFZ, 15, LFZ, -9, RFX, -4, LFX, 5),
-            key(66, HIP, -10, LEAN, 18, TWIST, -18, HEADX, -6, GY, 18, GZ, -9, GPITCH, 32, LHX, 16, LHY, -8, LHZ, 26, RFZ, 15, LFZ, -9, RFX, -4, LFX, 5),
+    private static final float[][] ENTRANCE_KEYS = {key(-AlphaSpec.ENTRANCE_LEAD),
+            key(0, HIP, -2, LEAN, -34, TWIST, 23, ROLL, 7, HEADX, 2, LHX, -3, LHY, 32, LHZ, -10, GX, -13, GY, -28, GZ, -17, GPITCH, 37, GYAW, 1, GROLL, -11, RFX, -2, RFZ, 1, LFX, -3, LFZ, -2),
+            key(6, LEAN, -28, TWIST, 24, ROLL, 6, HEADX, 5, HEADY, 4, LHY, 31, LHZ, -9, GX, -4, GY, -26, GZ, -8, GPITCH, 18, GYAW, 13, GROLL, -19, RFZ, 2, LFX, -2, LFZ, -4),
+            key(9, HIP, -5, LEAN, -15, TWIST, 22, ROLL, 5, HEADX, 9, HEADY, 7, LHX, 12, LHY, 11, LHZ, -6, GX, 4, GY, -26, GZ, 8, GPITCH, -10, GYAW, 28, GROLL, -22, LFX, -1, LFZ, -3),
+            key(13, HIP, -14, LEAN, -5, TWIST, 12, HEADX, 14, HEADY, 9, LHX, -2, LHY, 21, LHZ, -7, GX, 16, GY, -11, GZ, 10, GPITCH, -14, GYAW, 43, GROLL, -30, LFZ, -3),
+            key(22, HIP, -10, LEAN, -7, TWIST, 15, ROLL, 4, HEADX, 15, HEADY, 1, LHX, 5, LHY, 11, LHZ, -6, GX, 18, GY, -12, GZ, 6, GPITCH, -7, GYAW, 42, GROLL, -27, RFX, -2, LFZ, -3),
+            key(28, HIP, -14, LEAN, 2, TWIST, 12, ROLL, 8, HEADX, 27, HEADY, -3, LHX, 6, LHY, 19, LHZ, -5, GX, 14, GY, -12, GZ, 15, GPITCH, -12, GYAW, 38, GROLL, -24, RFZ, 1, LFZ, -3),
+            key(34, HIP, -9, LEAN, 3, TWIST, 15, ROLL, 11, HEADX, 32, HEADY, -3, LHX, 8, LHY, 24, LHZ, -2, GX, 7, GY, -20, GZ, 17, GPITCH, -25, GYAW, 27, GROLL, -16, RFZ, 2, LFX, 1),
+            key(40, HIP, -3, LEAN, 2, ROLL, -2, HEADX, 33, LHX, 5, LHY, 12, GX, 6, GY, -18, GZ, 2, GPITCH, -24, GYAW, 16, GROLL, -16, RFX, 1, RFZ, 2, LFX, 1, LFZ, 2),
+            key(44, LEAN, 2, TWIST, 5, ROLL, -11, HEADX, 24, HEADY, 2, LHX, 9, LHY, -4, LHZ, 2, GX, 7, GY, -10, GZ, -3, GPITCH, -10, GYAW, 9, GROLL, -15, RFZ, 3, LFX, 2, LFZ, 4),
+            key(48, HIP, 6, LEAN, -3, TWIST, 10, ROLL, -11, HEADX, 12, HEADY, 3, LHX, 11, LHY, -2, LHZ, 6, GX, 2, GY, -4, GZ, -1, GPITCH, -1, GYAW, -5, GROLL, -9, RFX, -1, RFZ, 2, LFX, 3, LFZ, 6),
+            key(53, HIP, 15, LEAN, -7, TWIST, 17, ROLL, -10, HEADY, 1, LHY, -5, LHZ, 9, GZ, 4, GPITCH, 14, GYAW, -12, GROLL, -5, RFX, -3, RFZ, 4, LFX, 2, LFZ, 4),
+            key(59, HIP, 9, LEAN, -3, TWIST, 21, ROLL, -13, HEADX, -5, HEADY, 4, LHX, 3, LHY, -2, LHZ, 12, GX, -2, GY, -4, GZ, 13, GPITCH, 15, GYAW, -18, GROLL, -4, RFX, -3, RFY, -1, RFZ, 23, LFX, 1, LFZ, 2),
+            key(64, HIP, 6, TWIST, 20, ROLL, -10, HEADX, -5, HEADY, 13, LHX, 7, LHZ, 11, GX, -5, GY, -14, GZ, 26, GYAW, -19, GROLL, -4, RFX, -3, RFY, -1, RFZ, 26, LFZ, 2),
+            // the clip cuts away here: back to the ready stance, bringing the front foot home
+            key(71, HIP, 2, TWIST, 8, ROLL, -4, HEADY, 8, LHX, 3, LHZ, 3, GY, -4, GZ, 14, GYAW, -7, RFY, 6, RFZ, 12),
             key(AlphaSpec.ENTRANCE)};
 }

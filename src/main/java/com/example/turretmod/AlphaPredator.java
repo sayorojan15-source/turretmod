@@ -43,6 +43,8 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
+import java.util.Comparator;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -78,6 +80,8 @@ public class AlphaPredator extends PathfinderMob {
     private LivingEntity target;
     private Vec3 leapFrom, leapTo;
     private double leapHeight;
+    /** The marks of the rocket volley in the air. */
+    private List<LivingEntity> volley = new ArrayList<>();
     private int gap, stuck, pending, waiting, last, blind, orbit = 1;
     private LivingEntity ignored;
     private int ignoredFor;
@@ -471,14 +475,38 @@ public class AlphaPredator extends PathfinderMob {
         victim.hurtMarked = true;
     }
 
+    /** Who the eight rockets are for: what it is fighting, then whatever else is crowded near that or near itself. */
+    private List<LivingEntity> marks() {
+        List<LivingEntity> marks = new ArrayList<>();
+        if (target == null || !target.isAlive()) return marks;
+        marks.add(target);
+        List<LivingEntity> near = new ArrayList<>(around(target.position(), AlphaSpec.ROCKET_SPREAD));
+        for (LivingEntity other : around(position(), AlphaSpec.ROCKET_SPREAD)) {
+            if (!near.contains(other)) near.add(other);
+        }
+        near.removeIf(e -> e == target || !e.isAlive() || distanceTo(e) > AlphaSpec.ROCKET_RANGE || !sees(e));
+        near.sort(Comparator.comparingDouble(e -> e.distanceToSqr(target)));
+        for (LivingEntity other : near) {
+            if (marks.size() >= AlphaSpec.ROCKET_COUNT) break;
+            marks.add(other);
+        }
+        return marks;
+    }
+
     private void rocket(ServerLevel level, int t, int index) {
+        if (index == 0) volley = marks();
+        // Dealt out in turn, so two enemies get four each and eight get one each.
+        LivingEntity mark = volley.isEmpty() ? null : volley.get(index % volley.size());
+        if (mark == null || !mark.isAlive()) mark = target != null && target.isAlive() ? target : null;
         Vec3 from = world(AlphaRig.tube(pose(t), index));
-        Vec3 to = target != null && target.isAlive() ? target.position().add(0, 0.6, 0) : aimPoint();
-        // A tight cluster, so that all eight can land on one target.
-        double a = index * Math.PI / 4;
-        to = to.add(Math.cos(a) * 0.8, 0, Math.sin(a) * 0.8);
-        if (target != null) {
-            Vec3 motion = new Vec3(target.getX() - target.xo, 0, target.getZ() - target.zo);
+        Vec3 to = mark != null ? mark.position().add(0, 0.6, 0) : aimPoint();
+        // Rockets that share a target land in a tight cluster round it.
+        if (volley.size() < AlphaSpec.ROCKET_COUNT) {
+            double a = index * Math.PI / 4;
+            to = to.add(Math.cos(a) * 0.8, 0, Math.sin(a) * 0.8);
+        }
+        if (mark != null) {
+            Vec3 motion = new Vec3(mark.getX() - mark.xo, 0, mark.getZ() - mark.zo);
             to = to.add(motion.scale(Math.min(16, from.distanceTo(to) * 0.45)));
         }
         double distance = from.distanceTo(to);

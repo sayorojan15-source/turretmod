@@ -72,19 +72,17 @@ public final class AlphaAnim {
         } else if (action != AlphaSpec.NONE) {
             next = action;
             AlphaRig.act(p, action, actionAge);
-        } else if (arrived < AlphaSpec.WARP - AlphaSpec.APPEAR) {
+        } else if (arrived >= AlphaSpec.WARP - AlphaSpec.APPEAR - AlphaSpec.ENTRANCE_LEAD
+                && arrived < AlphaSpec.READY - AlphaSpec.APPEAR) {
             next = -2;
-            AlphaRig.arrive(p, arrived);
-        } else if (arrived < AlphaSpec.READY - AlphaSpec.APPEAR) {
-            next = -3;
             AlphaRig.entrance(p, arrived - (AlphaSpec.WARP - AlphaSpec.APPEAR));
         } else {
             next = 0;
-            c[AlphaRig.HEADY] += Math.max(-35F, Math.min(35F, head));
+            if (arrived >= AlphaSpec.READY - AlphaSpec.APPEAR) c[AlphaRig.HEADY] += Math.max(-35F, Math.min(35F, head));
         }
         if (next != state) {
             // Whatever it was doing, carry on from there rather than jumping.
-            from = started ? now : null;
+            from = started && next != -2 ? now : null; // the spawn animation brings its own lead in
             faded = from == null ? FADE : 0;
             state = next;
         }

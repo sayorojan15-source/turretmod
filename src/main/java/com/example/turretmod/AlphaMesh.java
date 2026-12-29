@@ -159,7 +159,7 @@ public final class AlphaMesh {
                 new float[][]{v(x0 + cut, y0 + cut, z1), v(x1 - cut, y0 + cut, z1), v(x1 - cut, y1 - cut, z1), v(x0 + cut, y1 - cut, z1)});
     }
 
-    /** A ribbed orange hose following a smooth curve through four control points. */
+    /** A ribbed yellow cable following a smooth curve through four control points. */
     private static void hose(double r, double[] a, double[] b, double[] c, double[] d) {
         int n = 11;
         double[] last = a;
@@ -167,7 +167,7 @@ public final class AlphaMesh {
             double t = i / (double) n, s = 1 - t;
             double[] p = new double[3];
             for (int k = 0; k < 3; k++) p[k] = s * s * s * a[k] + 3 * s * s * t * b[k] + 3 * s * t * t * c[k] + t * t * t * d[k];
-            strut(HOSE, r * (i % 2 == 0 ? 1.0 : 0.78), last[0], last[1], last[2], p[0], p[1], p[2]);
+            strut(HOSE, r * (i % 2 == 0 ? 1.0 : 0.86), last[0], last[1], last[2], p[0], p[1], p[2]);
             last = p;
         }
     }
@@ -201,6 +201,19 @@ public final class AlphaMesh {
             box(STRIPE, Math.min(side * 14, side * 20), 42, 10.6, Math.max(side * 14, side * 20), 45, 11.8);
         }
         armour(DEEP, -12, 35, -14, 12, 48, -8, 2);            // rear skirt
+        for (int side = -1; side <= 1; side += 2) {            // black rocket pods behind the hips, round mouths
+            double lo = Math.min(side * 8, side * 21), hi = Math.max(side * 8, side * 21);
+            armour(BLACK, lo, 30, -23, hi, 45, -14, 1);
+            box(RED, lo - 0.4, 44, -22, hi + 0.4, 46.4, -13);
+            for (int col = 0; col < 2; col++) {
+                for (int row = 0; row < 2; row++) {
+                    double x = side * (11.3 + col * 6.4), y = 33.8 + row * 6.6;
+                    tube(ORANGE, 2, x, y, 0, -24.2, -23, 2.7, 10);
+                    tube(AMBER, 2, x, y, 0, -24.5, -24.2, 1.2, 8);
+                }
+            }
+            box(WHITE, side * 21.1 - 0.2, 35, -21, side * 21.1 + 0.2, 40, -18);
+        }
     }
 
     private static void legs() {
@@ -210,6 +223,7 @@ public final class AlphaMesh {
             wedge(RED, 7, -15, -6, 8, 8, 2, -7, 7);
             armour(ROSE, -5, -13, 6, 5, -2, 10, 1.5);
             box(AMBER, -3, -5, 10, -1, -3.8, 10.4);
+            box(STRIPE, -4, -12, 9.9, 4, -8, 10.3);
             tube(CHAR, 0, 0, -16, 0, -8.6, 8.6, 4.4, 10);       // knee
             tube(METAL, 0, 0, -16, 0, -9.2, 9.2, 1.8, 8);
         }
@@ -226,13 +240,15 @@ public final class AlphaMesh {
         wedge(RED, 12, -10, -13, 15, 8.5, 3, -9, 8);             // the huge boot
         wedge(DEEP, 13, -12, -14, 16, 12, -9, -13, 15);
         armour(ROSE, -8, -6, 8, 8, 0, 15, 2);
-        box(WHITE, -4.5, -2.4, 14.6, 4.5, -1.8, 15.2);           // white outline on the instep
-        box(WHITE, -3.5, -5, 14.9, 3.5, -4.4, 15.3);
+            strut(WHITE, 0.35, -2.8, -1.4, 15.3, 2.8, -1.4, 15.3);   // white outline on the instep
+            strut(WHITE, 0.35, 2.8, -1.4, 15.3, 4.8, -4.6, 15.3);
+            strut(WHITE, 0.35, 4.8, -4.6, 15.3, -4.8, -4.6, 15.3);
+            strut(WHITE, 0.35, -4.8, -4.6, 15.3, -2.8, -1.4, 15.3);
         armour(RED, -6, -12, 14, 6, -5, 24, 2);                  // toe
         for (int side = -1; side <= 1; side += 2) {
             strut(CHAR, 1.3, side * 3, -8, 22, side * 3, -12, 29);   // black claws
             box(DEEP, Math.min(side * 9, side * 15), -12, -6, Math.max(side * 9, side * 15), -5, 8);
-            tube(OLIVE, 0, 0, -1, -13, Math.min(side * 2.6, side * 7), Math.max(side * 2.6, side * 7), 5.5, 12); // heel wheels
+            tube(CHAR, 0, 0, -1, -13, Math.min(side * 2.6, side * 7), Math.max(side * 2.6, side * 7), 5.5, 12); // heel wheels
             tube(CHAR, 0, 0, -1, -13, Math.min(side * 2.8, side * 7.4), Math.max(side * 2.8, side * 7.4), 2.2, 8);
             box(AMBER, side * 6 - 0.6, 0, 9, side * 6 + 0.6, 2, 9.6);
         }
@@ -259,11 +275,19 @@ public final class AlphaMesh {
             strut(DEEP, 0.9, side * 4, 78, 17, side * 9, 64, 17.6);
             strut(CHAR, 1.6, side * 10, 80, 6, side * 14, 88, 2);        // collar prongs
             armour(DEEP, Math.min(side * 18, side * 26), 54, 2, Math.max(side * 18, side * 26), 66, 14, 2);
-            // orange ribbed hoses looping from the waist
-            hose(3.0, d(side * 9, 58, 15), d(side * 17, 52, 19), d(side * 24, 56, 12), d(side * 22, 62, 2));
-            // hoses looping out from the spine
-            hose(2.8, d(side * 4, 84, -20), d(side * 22, 92, -26), d(side * 24, 68, -30), d(side * 9, 58, -18));
-            hose(2.4, d(side * 4, 79, -20), d(side * 16, 82, -28), d(side * 17, 64, -28), d(side * 6, 54, -17));
+            // three white shells with orange bands, slung at each side of the waist
+            for (int i = 0; i < 3; i++) {
+                double x = side * (11.5 + i * 4.4), y = 56.5 + i * 1.6, z = 16.5 - i * 1.4;
+                tube(WHITE, 1, x, 0, z, y - 5, y + 2.4, 2.1, 8);
+                tube(ORANGE, 1, x, 0, z, y - 2.6, y - 0.6, 2.35, 8);
+                tube(ORANGE, 1, x, 0, z, y + 2.4, y + 4.2, 1.7, 8);
+                tube(RUST, 1, x, 0, z, y + 4.2, y + 5.4, 0.9, 6);
+                tube(CHAR, 1, x, 0, z, y - 6, y - 5, 2.4, 8);
+            }
+            box(CHAR, Math.min(side * 9, side * 23), 54, 10, Math.max(side * 9, side * 23), 57, 14);
+            // two yellow cables a side, arching up out of the back and in behind the head
+            hose(1.7, d(side * 3.2, 66, -21), d(side * 4.5, 100, -36), d(side * 4, 114, -16), d(side * 3, 92, -10));
+            hose(1.7, d(side * 8.2, 68, -19), d(side * 12, 96, -34), d(side * 10, 108, -17), d(side * 7, 90, -10));
             tube(CHAR, 0, 0, 74, 0, Math.min(side * 24, side * 33), Math.max(side * 24, side * 33), 7, 10); // shoulder joint
             // pauldron: a big block on the shoulder
             double in = side * 25, out = side * 46;
@@ -429,12 +453,7 @@ public final class AlphaMesh {
         armour(CHAR, 11, -10, -4, 12.4, 12, 24, 0.5);
         box(BLACK, -13, -7, 2, -12.2, 7, 18);
         box(BLACK, 12.2, -7, 2, 13, 7, 18);
-        for (int side = -1; side <= 1; side += 2) {                 // white mark on each flank
-            strut(WHITE, 0.35, side * 13.2, -3, 6, side * 13.2, 3, 6);
-            strut(WHITE, 0.35, side * 13.2, 3, 6, side * 13.2, 3, 14);
-            strut(WHITE, 0.35, side * 13.2, -3, 6, side * 13.2, -3, 14);
-            strut(WHITE, 0.35, side * 13.2, -3, 14, side * 13.2, 3, 14);
-        }
+        box(ORANGE, -11.6, -17.6, 31.5, 11.6, 17.6, 34);            // orange rim behind the face
         box(CHAR, -9, 17, -6, 9, 19, 28);
         armour(ORANGE, -13, -20, 34, 13, 20, 39.5, 1.2);            // orange face plate
         box(ORANGE, -15, -9, 34, 15, 9, 37.5);
@@ -450,6 +469,7 @@ public final class AlphaMesh {
         box(DEEP, -13, -13, -26, 13, -5, -14);
         tube(RED, 1, 0, 0, -20, 20, 40, 10.5, 9);                   // tall drum on top
         tube(ROSE, 1, 0, 0, -20, 40, 43, 11, 9);
+        tube(WHITE, 1, 0, 0, -20, 37.5, 39.6, 10.9, 9);
         tube(BLACK, 1, 0, 0, -20, 43, 43.6, 3.4, 8);
         box(STRIPE, -10.9, 27, -21, -10, 36, -17);
         box(STRIPE, 10, 27, -21, 10.9, 36, -17);

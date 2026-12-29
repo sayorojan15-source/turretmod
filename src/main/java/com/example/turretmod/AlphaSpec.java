@@ -17,14 +17,14 @@ public final class AlphaSpec {
      */
     public static final int WARP = 602, APPEAR = 560;
     /** The entrance it makes once the warp has finished, matched to the spawn recording; then it is free to fight. */
-    public static final int ENTRANCE = 78, READY = WARP + ENTRANCE;
+    public static final int ENTRANCE_LEAD = 6, ENTRANCE = 78, READY = WARP + ENTRANCE;
     /** The moment in the entrance its front foot stamps down. */
     public static final int ENTRANCE_STAMP = 59;
     /** The death animation plays in full, then the wreck is removed. */
     public static final int DEATH = 150;
 
     public static final int ROCKET_COUNT = 8, ROCKET_FIRST = 27, ROCKET_GAP = 2;
-    public static final float ROCKET_DAMAGE = 20F, ROCKET_BLAST = 3F, ROCKET_RANGE = 56F;
+    public static final float ROCKET_DAMAGE = 20F, ROCKET_BLAST = 3F, ROCKET_RANGE = 56, ROCKET_SPREAD = 24F;
     public static final int BEAM_FROM = 9, BEAM_PULSES = 10, BEAM_EVERY = 2;
     public static final float BEAM_DAMAGE = 200F, BEAM_RANGE = 48F;
     public static final int SWEEP_FROM = 8, SWEEP_TO = 32;
