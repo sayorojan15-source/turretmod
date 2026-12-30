@@ -654,6 +654,15 @@
    }
   ]
  },
+ "war_shield_twerk": {
+  "subtitle": "subtitles.turretmod.war_shield_twerk",
+  "sounds": [
+   {
+    "name": "turretmod:war_shield_twerk",
+    "attenuation_distance": 32
+   }
+  ]
+ },
  "war_rail_charge": {
   "subtitle": "subtitles.turretmod.war_rail_charge",
   "sounds": [

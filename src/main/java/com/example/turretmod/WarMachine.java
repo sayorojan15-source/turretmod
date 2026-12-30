@@ -37,6 +37,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
@@ -68,6 +69,7 @@ public class WarMachine extends PathfinderMob {
     private UUID caller;
     private Mob target;
     private boolean struck, warned;
+    private int shields; // Shield Twerks already danced; rearmed once it is whole again
     private final long[] spoke = new long[WarSpec.VO_LINES + 1];
     private int held;
 
@@ -78,7 +80,7 @@ public class WarMachine extends PathfinderMob {
     public final WarAnim anim = new WarAnim();
     public boolean sawFall, sawImpact, saidCoords, saidIntro, saidOnline;
     public int voiceUntil, lastStep, heardAction, heardAge;
-    private static final byte SPOKE = 101;
+    private static final byte SPOKE = 101, DANCING = 102;
     private int clientAge = -1, actionClock, seenAction, seenStarted = Integer.MIN_VALUE;
 
     public WarMachine(EntityType<? extends WarMachine> type, Level level) {
@@ -167,7 +169,7 @@ public class WarMachine extends PathfinderMob {
     public float elevation() {
         Vector3f aim = aim();
         double flat = Math.max(1, Math.hypot(aim.x, aim.z));
-        double from = action() == WarSpec.RAIL ? WarRig.RAIL_Y / 16.0 : 3.2;
+        double from = action() == WarSpec.RAIL || action() == WarSpec.PLASMA ? WarRig.RAIL_Y / 16.0 : 3.2;
         return Mth.clamp((float) Math.toDegrees(Math.atan2(aim.y - from, flat)), -35F, 30F);
     }
 
@@ -223,6 +225,7 @@ public class WarMachine extends PathfinderMob {
     @Override
     public void handleEntityEvent(byte id) {
         if (id == SPOKE) voiceUntil = tickCount + 66;
+        else if (id == DANCING) voiceUntil = tickCount + WarSpec.duration(WarSpec.SHIELD);
         else super.handleEntityEvent(id);
     }
 
@@ -271,6 +274,15 @@ public class WarMachine extends PathfinderMob {
             // Repairs itself whenever it has some breathing room.
             if (getHealth() < getMaxHealth() && hurtTime == 0 && around(8F).isEmpty()) heal(12F);
             if (warned && getHealth() > getMaxHealth() * 0.8F) warned = false;
+        }
+        if (getHealth() >= getMaxHealth()) shields = 0;
+
+        // Comes before everything else, target or none; only the flamethrower is dropped for it.
+        if ((action() == WarSpec.NONE || action() == WarSpec.FLAME)
+                && WarSpec.shieldDue(shields, getHealth(), getMaxHealth())) {
+            if (action() == WarSpec.FLAME) finish();
+            shields++;
+            begin(level, WarSpec.SHIELD);
         }
 
         if (action() != WarSpec.NONE) {
@@ -383,7 +395,12 @@ public class WarMachine extends PathfinderMob {
         entityData.set(ACTION, action);
         entityData.set(STARTED, (int) level.getGameTime());
         held = 0;
-        aimAt(target);
+        if (target != null) aimAt(target);
+        if (action == WarSpec.SHIELD) {
+            level.playSound(null, getX(), getY() + 4, getZ(), TurretMod.WAR_SHIELD.get(), SoundSource.BLOCKS, 5F, 1F);
+            level.broadcastEntityEvent(this, DANCING); // the theme makes room for it
+            spoke[WarSpec.VO_LINES] = level.getGameTime() + 60; // and no line talks over it
+        }
         SoundEvent sound = action == WarSpec.PUNCH ? TurretMod.WAR_PUNCH.get() : null;
         if (sound != null) level.playSound(null, getX(), getY() + 3, getZ(), sound, SoundSource.BLOCKS, 4F, 1F);
         if (action == WarSpec.PUNCH) say(level, WarSpec.VO_PUNCH, TurretMod.WAR_VO_PUNCH.get());
@@ -399,7 +416,17 @@ public class WarMachine extends PathfinderMob {
     private void perform(ServerLevel level) {
         int action = action(), t = (int) actionAge(0F);
         if (t >= WarSpec.duration(action)) {
+            if (action == WarSpec.SHIELD) heal(WarSpec.SHIELD_HEAL);
             finish();
+            return;
+        }
+        if (action == WarSpec.SHIELD) {
+            getNavigation().stop();
+            yHeadRot = yBodyRot = getYRot();
+            return;
+        }
+        if (action == WarSpec.PLASMA) {
+            plasma(level, t);
             return;
         }
         // Follows the target until the blow is committed.
@@ -576,6 +603,47 @@ public class WarMachine extends PathfinderMob {
         level.playSound(null, getX(), getY() + 5, getZ(), shot, SoundSource.BLOCKS, 6F, 1F);
     }
 
+    /** Charges while bringing the guns to bear, then holds twin beams on the target for five seconds. */
+    private void plasma(ServerLevel level, int t) {
+        getNavigation().stop();
+        if (target == null || !target.isAlive() || !sees(target)) target = findTarget();
+        boolean firing = t >= WarSpec.PLASMA_FIRE && t < WarSpec.PLASMA_FIRE + WarSpec.PLASMA_TICKS;
+        // It swings the beams round more slowly than it turns to aim them.
+        if (target != null) turnTowards(yawTo(target.position()), firing ? 4F : 8F);
+        else yHeadRot = yBodyRot = getYRot();
+
+        Vec3 muzzles = position().add(0, WarRig.RAIL_Y / 16.0, 0);
+        Vec3 end = aimPoint();
+        if (target != null) {
+            // Along the way the guns point, at the height and distance of the target.
+            Vec3 to = target.getBoundingBox().getCenter().subtract(muzzles);
+            double flat = Math.hypot(to.x, to.z), reach = Math.min(WarSpec.PLASMA_RANGE, to.length() + 4);
+            Vec3 ahead = Vec3.directionFromRotation(0, yBodyRot);
+            Vec3 way = new Vec3(ahead.x * flat, to.y, ahead.z * flat).normalize();
+            end = muzzles.add(way.scale(reach));
+        }
+        Vec3 from = muzzles.add(end.subtract(muzzles).normalize().scale(3));
+        HitResult wall = level.clip(new ClipContext(from, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+        if (wall.getType() != HitResult.Type.MISS) end = wall.getLocation();
+        Vec3 aim = end.subtract(position());
+        entityData.set(AIM, new Vector3f((float) aim.x, (float) aim.y, (float) aim.z));
+
+        if (!firing || (t - WarSpec.PLASMA_FIRE) % WarSpec.PLASMA_EVERY != 0) return;
+        // Everything hostile the beams pass through is burned.
+        Vec3 line = end.subtract(position().add(0, 2, 0)), start = position().add(0, 2, 0);
+        Vec3 beam = end.subtract(muzzles);
+        for (Mob mob : around(WarSpec.PLASMA_RANGE + 4)) {
+            Vec3 middle = mob.getBoundingBox().getCenter();
+            double along = Mth.clamp(middle.subtract(muzzles).dot(beam) / Math.max(1.0E-4, beam.lengthSqr()), 0, 1);
+            double miss = middle.distanceTo(muzzles.add(beam.scale(along)));
+            // Something right under the guns is caught by the glare too.
+            double low = Mth.clamp(middle.subtract(start).dot(line) / Math.max(1.0E-4, line.lengthSqr()), 0, 1);
+            miss = Math.min(miss, middle.distanceTo(start.add(line.scale(low))));
+            if (miss > WarSpec.PLASMA_WIDTH + mob.getBbWidth() / 2) continue;
+            strike(mob, damageSources().indirectMagic(this, this), WarSpec.plasmaPulse()); // all 450 gets through
+        }
+    }
+
     // ---------------- shared ----------------
 
     private void strike(Mob mob, DamageSource source, float amount) {
@@ -733,6 +801,7 @@ public class WarMachine extends PathfinderMob {
         tag.putFloat("Ground", ground());
         tag.putBoolean("Struck", struck);
         tag.putBoolean("Warned", warned);
+        tag.putInt("Shields", action() == WarSpec.SHIELD ? shields - 1 : shields); // one cut off by a reload is owed
         tag.putIntArray("Cooldowns", cooldowns);
         if (home != null) tag.putLong("Home", home.asLong());
         if (caller != null) tag.putUUID("Caller", caller);
@@ -745,6 +814,7 @@ public class WarMachine extends PathfinderMob {
         entityData.set(GROUND, tag.getFloat("Ground"));
         struck = tag.getBoolean("Struck");
         warned = tag.getBoolean("Warned");
+        shields = tag.getInt("Shields");
         int[] saved = tag.getIntArray("Cooldowns");
         System.arraycopy(saved, 0, cooldowns, 0, Math.min(saved.length, cooldowns.length));
         if (tag.contains("Home")) home = BlockPos.of(tag.getLong("Home"));

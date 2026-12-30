@@ -91,6 +91,29 @@ public final class WarClient {
         int before = action == machine.heardAction ? machine.heardAge : -1;
         machine.heardAction = action;
         machine.heardAge = t;
+        if (action == WarSpec.SHIELD) {
+            for (int thump : WarSpec.THUMPS) {
+                if (!passed(before, t, thump)) continue;
+                ArtilleryShake.add(machine.position(), 3F, 24, 8);
+                ring(level, machine.position(), 2.5, 28, 0.25);
+            }
+            if (passed(before, t, WarSpec.SLAM)) {
+                ArtilleryShake.add(machine.position(), 5F, 32, 14);
+                ring(level, machine.position(), 2, 30, 0.35);
+                ring(level, machine.position(), 5, 40, 0.15);
+                level.addParticle(ParticleTypes.FLASH, machine.getX(), machine.getY() + 4, machine.getZ(), 0, 0, 0);
+            }
+        }
+        if (action == WarSpec.PLASMA && t >= WarSpec.PLASMA_FIRE && t < WarSpec.PLASMA_FIRE + WarSpec.PLASMA_TICKS) {
+            if (passed(before, t, WarSpec.PLASMA_FIRE)) ArtilleryShake.add(machine.position(), 5F, 40, 12);
+            if (machine.tickCount % 6 == 0) ArtilleryShake.add(machine.position(), 1.4F, 32, 8);
+            Vec3 end = machine.position().add(machine.aim().x, machine.aim().y, machine.aim().z);
+            for (int i = 0; i < 5; i++) {
+                level.addParticle(ParticleTypes.ELECTRIC_SPARK, end.x, end.y, end.z, RANDOM.nextGaussian() * 0.25,
+                        RANDOM.nextGaussian() * 0.25, RANDOM.nextGaussian() * 0.25);
+            }
+            if (t % 4 == 0) ring(level, machine.position(), 2.2, 10, 0.12);
+        }
         if (action == WarSpec.RAIL && (passed(before, t, WarSpec.RAIL_FIRE)
                 || passed(before, t, WarSpec.RAIL_FIRE + WarSpec.RAIL_GAP))) {
             ArtilleryShake.add(machine.position(), 4F, 40, 9);

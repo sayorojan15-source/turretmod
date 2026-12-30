@@ -24,6 +24,8 @@ public final class WarRig {
         public float twist, lean = 7F;                  // the whole upper body
         public final float[] swing = {4F, 6F}, elbow = {18F, 22F}, out = {9F, 9F};
         public float railPitch = RAIL_REST, railKick, podPitch;
+        public final float[] in = new float[2];          // arms turned inwards, across the chest
+        public float turn, hipPitch;                     // the whole machine turned round; its rear tipped up
     }
 
     public record Placed(String part, float[] m) {}
@@ -86,7 +88,7 @@ public final class WarRig {
 
     public static float[] upperArm(Pose p, int side) {
         float sign = side == 0 ? -1 : 1;
-        return chain(torso(p), move(sign * SHOULDER_X, SHOULDER_Y, 0), turnZ(sign * p.out[side]), turnX(-p.swing[side]));
+        return chain(torso(p), move(sign * SHOULDER_X, SHOULDER_Y, 0), turnY(-sign * p.in[side]), turnZ(sign * p.out[side]), turnX(-p.swing[side]));
     }
 
     public static float[] forearm(Pose p, int side) {
@@ -139,7 +141,8 @@ public final class WarRig {
 
     public static List<Placed> build(Pose p) {
         List<Placed> out = new ArrayList<>();
-        float[] hips = mul(move(p.sway, p.hip - HIP_Y, 0), turnY(-p.hipTwist));
+        float[] hips = chain(move(p.sway, p.hip - HIP_Y, 0), turnY(-p.hipTwist), move(0, HIP_Y, 0), turnX(p.hipPitch),
+                move(0, -HIP_Y, 0));
         out.add(new Placed("pelvis", hips));
         for (int i = 0; i < 2; i++) {
             float[] joint = apply(hips, i == 0 ? -HIP_X : HIP_X, HIP_Y, 0);
@@ -170,7 +173,7 @@ public final class WarRig {
     // hip height, lean, twist, roll, hip twist; right arm swing/elbow/out; left arm swing/elbow/out;
     // right foot x/y/z; left foot x/y/z.
 
-    private static final int HIP = 0, LEAN = 1, TWIST = 2, ROLL = 3, HIPTWIST = 4, ARM = 5, FOOT = 11, CHANNELS = 17;
+    private static final int HIP = 0, LEAN = 1, TWIST = 2, ROLL = 3, HIPTWIST = 4, ARM = 5, FOOT = 11, ARMIN = 17, TURN = 19, CHANNELS = 20;
 
     /** 0 before from, 1 after to, smooth between. */
     public static float ramp(float t, float from, float to) {
@@ -185,7 +188,7 @@ public final class WarRig {
     private static float[] key(float t, float... v) {
         float[] k = new float[CHANNELS + 1];
         k[0] = t;
-        System.arraycopy(v, 0, k, 1, CHANNELS);
+        System.arraycopy(v, 0, k, 1, v.length); // channels left off stay at nothing
         return k;
     }
 
@@ -222,8 +225,40 @@ public final class WarRig {
             key(44,  -8,  8, -12,  0, -4,    38, 70,  10,   30, 56,  8,   -6,  0,  3,    7,  0, -3),
             key(52,   0,  0,   0,  0,  0,     0,  0,   0,    0,  0,  0,    0,  0,  0,    0,  0,  0)};
 
+    // Shield Twerk, timed off the reference video (20 ticks a second from its 3 second mark).
+    // hip, lean, twist, roll, hip twist; right arm swing/elbow/out; left arm; right foot; left foot; arms in; turn
+    private static final float[][] SHIELDING = {
+            key(0,     0,  0,   0,   0, 0,    0,  0,   0,    0,  0,   0,    0, 0,  0,    0, 0,  0),
+            key(5,    -4, -4,  14,   0, 4,   -9, 22,  79,   65, 76,  16,   -5, 0,  0,    5, 0,  0,  -11, -45, 0),
+            key(9,    -4, -5,  16,   0, 4,   -9, 22,  79,   65, 76,  16,   -5, 0,  0,    5, 0,  0,  -11, -45, 0),
+            key(12,  -10,  7,   0,   0, 0,    8, 75,  37,   16, 72,  38,   -6, 0,  0,    6, 0,  0,   53,  47, 0),
+            key(16,   -5, -5,  -6,   0, 0,    4, 86,  52,    2, 82,  52,   -6, 0,  0,    6, 0,  0,   -1,  -1, 0),
+            key(20,  -11,  8,   4,   0, 0,    8, 75,  37,   16, 72,  38,   -6, 0,  0,    6, 0,  0,   53,  47, 0),
+            key(23,   -6,  0, -14,   0, 0,   -9, 22,  79,   16, 72,  38,   -6, 0,  0,    6, 0,  0,  -11,  47, 0),
+            key(25,   -4, -7,   0,   0, 0,   83, 82,   4,   81, 78,   4,   -6, 0,  0,    6, 0,  0,  -80, -80, 0),
+            key(27,  -11,  9,  12,   0, 0,    8, 75,  37,    2, 82,  52,   -6, 0,  0,    6, 0,  0,   53,  -1, 0),
+            key(32,   -5, -6,   0,   0, 0,   83, 82,   4,   81, 78,   4,   -6, 0,  0,    6, 0,  0,  -80, -80, 0),
+            key(37,   -9,  6,  22,   0, 6,    8, 75,  37,    4, 86,  52,   -6, 0,  0,    6, 0,  0,   53,  -1, 0),
+            key(41,   -4,  0,  10,   0, 0,    4, 86,  52,    2, 82,  52,   -7, 5,  0,    7, 0,  0,   -1,  -1, 90),
+            key(45,   -1, -9,   0,   0, 0,    4, 86,  52,    2, 82,  52,  -10, 0,  6,   10, 0,  6,   -1,  -1, 180),
+            key(49,  -19, 32,   0,   0, 0,  -24,  7,  24,  -26,  3,  24,  -12, 0,  9,   12, 0,  9,   32,  31, 180),
+            key(53,  -17, 28,   0,   0, 0,  -24,  7,  24,  -26,  3,  24,  -12, 0,  9,   12, 0,  9,   32,  31, 180),
+            key(58,  -14, 37,  26, -12, 0,  -20, 33,  50,  -22, 29,  50,  -12, 0, 10,   12, 0, 10,   59,  58, 180),
+            key(92,  -14, 37,  26, -12, 0,  -20, 33,  50,  -22, 29,  50,  -12, 0, 10,   12, 0, 10,   59,  58, 180),
+            key(98,   -8, 10,   0,   0, 0,    4, 86,  52,    2, 82,  52,   -7, 4,  2,    7, 0,  2,   -1,  -1, 80),
+            key(104,   0,  0,   0,   0, 0,    0,  0,   0,    0,  0,   0,    0, 0,  0,    0, 0,  0,    0,   0, 0)};
+
+    /** Plasma Overcharge: a fist flung up, a curl, then a wide low stance while the guns do the work. */
+    private static final float[][] OVERCHARGING = {
+            key(0,     0,  0,   0,   0, 0,    0,  0,   0,    0,  0,   0,    0, 0,  0,    0, 0,  0),
+            key(4,    -3, -6, -12,   6, 0,  115, 35,   7,  -47, 43,  42,   -5, 0,  0,    8, 6,  8,  -77,  32, 0),
+            key(8,   -16, 32,   0,   0, 0,    2, 61,  19,    0, 58,  19,   -8, 0, -3,    8, 0,  5,   48,  48, 0),
+            key(15,  -14, 12,   0,   0, 0,  -36, 30,  46,  -37, 26,  46,  -10, 0, -6,   10, 0, 10,   27,  26, 0),
+            key(146, -14, 12,   0,   0, 0,  -36, 30,  46,  -37, 26,  46,  -10, 0, -6,   10, 0, 10,   27,  26, 0),
+            key(160,   0,  0,   0,   0, 0,    0,  0,   0,    0,  0,   0,    0, 0,  0,    0, 0,  0)};
+
     /** Cannon stance: feet wide, leaning into the guns, arms hung out low. */
-    private static final float[] BRACE = {-11, 18, 0, 0, 0,  4, 2, 17,  -2, -6, 15,  -8, 0, 4,  8, 0, -4};
+    private static final float[] BRACE = {-11, 18, 0, 0, 0,  4, 2, 17,  -2, -6, 15,  -8, 0, 4,  8, 0, -4,  0, 0, 0};
 
     private static void add(Pose p, float[] d, float w) {
         p.hip += d[HIP] * w;
@@ -236,7 +271,9 @@ public final class WarRig {
             p.elbow[i] += d[ARM + i * 3 + 1] * w;
             p.out[i] += d[ARM + i * 3 + 2] * w;
             for (int k = 0; k < 3; k++) p.ankle[i][k] += d[FOOT + i * 3 + k] * w;
+            p.in[i] += d[ARMIN + i] * w;
         }
+        p.turn += d[TURN] * w;
     }
 
     /** Speed through a key: carried on when the motion continues, zero at a turn or a hold (no overshoot). */
@@ -292,6 +329,27 @@ public final class WarRig {
                 float since = t - (WarSpec.ROCKET_FIRST + i * WarSpec.ROCKET_GAP);
                 if (since >= 0 && since < 5) p.lean -= 3.5F * (1F - since / 5F);
             }
+        } else if (action == WarSpec.SHIELD) {
+            play(p, SHIELDING, t);
+            float on = ramp(t, WarSpec.TWERK_FROM - 2, WarSpec.TWERK_FROM + 3)
+                    * (1F - ramp(t, WarSpec.TWERK_TO - 3, WarSpec.TWERK_TO + 1));
+            if (on > 0) { // the rear pops up and drops on the beat
+                float beat = (float) Math.sin((t - WarSpec.TWERK_FROM) / WarSpec.TWERK_BEAT * Math.PI * 2);
+                p.hipPitch += (20F + 17F * beat) * on;
+                p.hip += (-1F + 3.5F * beat) * on;
+                p.lean += -5F * beat * on;
+                p.sway += (float) Math.sin((t - WarSpec.TWERK_FROM) / WarSpec.TWERK_BEAT * Math.PI) * 2.5F * on;
+            }
+        } else if (action == WarSpec.PLASMA) {
+            play(p, OVERCHARGING, t);
+            float ready = ramp(t, 14, 38) * (1F - ramp(t, end - 14, end - 2));
+            p.railPitch = mix(p.railPitch, elevation + p.lean, ready);
+            float charge = ramp(t, 14, WarSpec.PLASMA_FIRE) * (1F - ramp(t, WarSpec.PLASMA_FIRE, WarSpec.PLASMA_FIRE + 2));
+            p.lean += (float) Math.sin(t * 2.4F) * 0.9F * charge;
+            float firing = ramp(t, WarSpec.PLASMA_FIRE, WarSpec.PLASMA_FIRE + 3)
+                    * (1F - ramp(t, WarSpec.PLASMA_FIRE + WarSpec.PLASMA_TICKS, WarSpec.PLASMA_FIRE + WarSpec.PLASMA_TICKS + 6));
+            p.lean += (-5F + (float) Math.sin(t * 3.1F) * 0.8F) * firing; // shoved back by its own guns
+            p.railKick += (3F + (float) Math.sin(t * 4.3F)) * firing;
         } else if (action == WarSpec.RAIL) {
             add(p, BRACE, w);
             float first = t - WarSpec.RAIL_FIRE, since = first >= WarSpec.RAIL_GAP ? first - WarSpec.RAIL_GAP : first;

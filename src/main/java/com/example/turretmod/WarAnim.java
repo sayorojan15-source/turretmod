@@ -109,6 +109,9 @@ public final class WarAnim {
             for (int j = 0; j < 3; j++) p.ankle[i][j] = mix(a.ankle[i][j], b.ankle[i][j], feet);
         }
         p.railPitch = mix(a.railPitch, b.railPitch, k);
+        p.turn = mix(a.turn, b.turn, k);
+        p.hipPitch = mix(a.hipPitch, b.hipPitch, Math.max(k, 0.95F));
+        for (int i = 0; i < 2; i++) p.in[i] = mix(a.in[i], b.in[i], k);
         p.railKick = mix(a.railKick, b.railKick, Math.max(k, 0.95F));
         p.podPitch = mix(a.podPitch, b.podPitch, k);
         return p;

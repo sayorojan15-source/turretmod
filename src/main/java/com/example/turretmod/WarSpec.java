@@ -16,9 +16,9 @@ public final class WarSpec {
     public static final float HEALTH = 1000F;
 
     // abilities
-    public static final int NONE = 0, FLAME = 1, PUNCH = 2, STOMP = 3, ROCKETS = 4, RAIL = 5, COUNT = 6;
-    private static final int[] DURATION = {0, 80, 52, 44, 48, 44};
-    private static final int[] COOLDOWN = {0, 0, 200, 300, 900, 1200};
+    public static final int NONE = 0, FLAME = 1, PUNCH = 2, STOMP = 3, ROCKETS = 4, RAIL = 5, SHIELD = 6, PLASMA = 7, COUNT = 8;
+    private static final int[] DURATION = {0, 80, 52, 44, 48, 44, 104, 160};
+    private static final int[] COOLDOWN = {0, 0, 200, 300, 900, 1200, 0, 1200};
 
     public static final float FLAME_RANGE = 16F, FLAME_CONE = 0.9F, FLAME_DAMAGE = 9F;
     public static final int FLAME_EVERY = 5, FLAME_FROM = 8;
@@ -33,6 +33,17 @@ public final class WarSpec {
     public static final float RAIL_WORTH = 20F; // does not spend the railguns on anything weaker
     public static final int RAIL_FIRE = 2, RAIL_GAP = 10; // no charge: it fires as soon as it faces
     public static final float SLUG_SPEED = 3.5F;
+
+    // Shield Twerk: once each as it drops to 75%, 50% and 25%, and it gains health back when the dance ends
+    public static final int SHIELD_STAGES = 3, SHIELD_STEP = 5;
+    public static final float SHIELD_HEAL = 200F;
+    public static final int[] THUMPS = {12, 20, 27};
+    public static final int SLAM = 49, TWERK_FROM = 58, TWERK_TO = 92;
+    public static final float TWERK_BEAT = 6.7F;
+
+    // Plasma Overcharge: a charge, then twin beams for five seconds
+    public static final float PLASMA_DAMAGE = 450F, PLASMA_RANGE = 48F, PLASMA_WIDTH = 1.4F;
+    public static final int PLASMA_FIRE = 45, PLASMA_TICKS = 100, PLASMA_EVERY = 5;
 
     // movement and self-preservation
     public static final double SPEED = 0.28, BACK_SPEED = 0.15;
@@ -59,6 +70,16 @@ public final class WarSpec {
         return true;
     }
 
+    /** Whether the next Shield Twerk is due: stage counts the ones already danced. */
+    public static boolean shieldDue(int stage, float health, float max) {
+        return stage < SHIELD_STAGES && health > 0 && health <= max * (0.75F - 0.25F * stage);
+    }
+
+    /** What each of the beam's pulses does, so that a full five seconds adds up to PLASMA_DAMAGE. */
+    public static float plasmaPulse() {
+        return PLASMA_DAMAGE * PLASMA_EVERY / PLASMA_TICKS;
+    }
+
     public static int duration(int action) {
         return DURATION[action];
     }
@@ -81,6 +102,9 @@ public final class WarSpec {
     public static int choose(int[] cooldowns, double distance, double nearest, int crowd, float toughest) {
         if (cooldowns[PUNCH] <= 0 && nearest <= PUNCH_REACH - 0.5) return PUNCH;
         if (cooldowns[STOMP] <= 0 && nearest <= STOMP_RADIUS - 1 && (crowd >= 2 || cooldowns[PUNCH] > 0)) return STOMP;
+        if (cooldowns[PLASMA] <= 0 && distance >= RAIL_MIN && distance <= PLASMA_RANGE && toughest >= RAIL_WORTH) {
+            return PLASMA;
+        }
         if (cooldowns[RAIL] <= 0 && distance >= RAIL_MIN && distance <= RAIL_RANGE && toughest >= RAIL_WORTH) return RAIL;
         if (cooldowns[ROCKETS] <= 0 && distance >= ROCKET_MIN && distance <= ROCKET_RANGE) return ROCKETS;
         if (distance <= FLAME_RANGE - 1) return FLAME;
