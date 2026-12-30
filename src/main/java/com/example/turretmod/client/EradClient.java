@@ -16,7 +16,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
-/** Smoke trail, landing and hatch effects. All made on the client. */
+/** The pod's jet, touchdown dust and door effects. All made on the client. */
 public final class EradClient {
     private static final RandomSource RANDOM = RandomSource.create();
 
@@ -38,10 +38,17 @@ public final class EradClient {
         double x = pod.getX(), y = pod.getY(), z = pod.getZ();
         if (age < EradSpec.FALL) {
             pod.sawFall = true;
-            for (int i = 0; i < 6; i++) {
-                double px = x + RANDOM.nextGaussian() * 0.6, pz = z + RANDOM.nextGaussian() * 0.6;
-                particle(level, i < 2 ? ParticleTypes.FLAME : ParticleTypes.CAMPFIRE_COSY_SMOKE, px,
-                        y + 3 + i * 0.5, pz, 0, 0.05, 0);
+            double height = EradSpec.height(age);
+            particle(level, ParticleTypes.SOUL_FIRE_FLAME, x + RANDOM.nextGaussian() * 0.25, y - 0.2,
+                    z + RANDOM.nextGaussian() * 0.25, 0, -0.25, 0);
+            particle(level, ParticleTypes.SMOKE, x + RANDOM.nextGaussian() * 0.7, y + 4.5, z + RANDOM.nextGaussian() * 0.7,
+                    0, 0.02, 0);
+            if (height < 7) { // the jet reaches the ground and kicks up dust before the pod arrives
+                double ground = y - height;
+                for (int i = 0; i < 3; i++) {
+                    double a = RANDOM.nextDouble() * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+                    particle(level, ParticleTypes.CLOUD, x + c, ground + 0.15, z + s, c * 0.3, 0.01, s * 0.3);
+                }
             }
             return;
         }
@@ -50,41 +57,30 @@ public final class EradClient {
             impact(pod, level);
         }
         int since = age - EradSpec.FALL;
-        if (since == EradSpec.SETTLE) sound(TurretMod.ERAD_HATCH.get(), pod, 2F, 1F);
-        // steam from the seams while the hatches move
-        if (since >= EradSpec.SETTLE && since < EradSpec.SETTLE + EradSpec.OPEN && since % 2 == 0) {
+        if (since == EradSpec.SETTLE) { // the door bolts fire
+            sound(TurretMod.ERAD_HATCH.get(), pod, 2F, 1F);
             Vec3 front = Vec3.directionFromRotation(0, pod.getYRot());
-            for (int side = -1; side <= 1; side += 2) {
-                particle(level, ParticleTypes.CLOUD, x + front.x * 1.5 - front.z * side * 0.9, y + 1,
-                        z + front.z * 1.5 + front.x * side * 0.9, -front.z * side * 0.06, 0.02, front.x * side * 0.06);
+            for (int i = 0; i < 24; i++) {
+                particle(level, i % 3 == 0 ? ParticleTypes.CRIT : ParticleTypes.CLOUD, x + front.x * 1.3 + RANDOM.nextGaussian() * 0.3,
+                        y + 0.6 + RANDOM.nextDouble() * 2, z + front.z * 1.3 + RANDOM.nextGaussian() * 0.3,
+                        front.x * 0.15 + RANDOM.nextGaussian() * 0.05, 0.02, front.z * 0.15 + RANDOM.nextGaussian() * 0.05);
             }
-        }
-        // the wreck smoulders for a while
-        if (since > 4 && since < 400 && since % 8 == 0) {
-            particle(level, ParticleTypes.SMOKE, x + RANDOM.nextGaussian(), y + 0.3, z + RANDOM.nextGaussian(), 0, 0.03, 0);
         }
     }
 
     private static void impact(EradPod pod, Level level) {
         double x = pod.getX(), y = pod.getY(), z = pod.getZ();
         sound(TurretMod.ERAD_IMPACT.get(), pod, 4F, 0.8F);
-        ArtilleryShake.add(new Vec3(x, y, z), 4F, 40, 30);
-        particle(level, ParticleTypes.EXPLOSION_EMITTER, x, y + 0.5, z, 0, 0, 0);
-        particle(level, ParticleTypes.FLASH, x, y + 1, z, 0, 0, 0);
+        ArtilleryShake.add(new Vec3(x, y, z), 1.6F, 14, 20);
         BlockState ground = level.getBlockState(BlockPos.containing(x, y - 0.5, z));
-        for (int i = 0; i < 64; i++) {
-            double a = i * Math.PI / 32, c = Math.cos(a), s = Math.sin(a);
-            particle(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, x + c * 2, y + 0.2, z + s * 2, c * 0.22, 0.01, s * 0.22);
-            particle(level, ParticleTypes.CLOUD, x + c * 1.5, y + 0.3, z + s * 1.5, c * 0.6, 0.02, s * 0.6);
-            if (!ground.isAir()) {
-                for (int ring = 2; ring <= 4; ring += 2) { // debris thrown up in two rings
-                    particle(level, new BlockParticleOption(ParticleTypes.BLOCK, ground), x + c * ring, y + 0.1,
-                            z + s * ring, c * 0.5, 0.6 + RANDOM.nextDouble() * 0.5, s * 0.5);
-                }
+        for (int i = 0; i < 40; i++) {
+            double a = i * Math.PI / 20, c = Math.cos(a), s = Math.sin(a);
+            particle(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, x + c * 1.6, y + 0.1, z + s * 1.6, c * 0.09, 0.005, s * 0.09);
+            particle(level, ParticleTypes.CLOUD, x + c * 1.4, y + 0.2, z + s * 1.4, c * 0.35, 0.01, s * 0.35);
+            if (!ground.isAir() && i % 2 == 0) {
+                particle(level, new BlockParticleOption(ParticleTypes.BLOCK, ground), x + c * 1.8, y + 0.1, z + s * 1.8,
+                        c * 0.3, 0.25, s * 0.3);
             }
-        }
-        for (int i = 0; i < 30; i++) {
-            particle(level, ParticleTypes.LAVA, x + RANDOM.nextGaussian(), y + 0.3, z + RANDOM.nextGaussian(), 0, 0, 0);
         }
     }
 }

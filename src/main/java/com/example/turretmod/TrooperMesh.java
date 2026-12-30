@@ -6,18 +6,18 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Geometry of the GDA Drop Trooper and its fork-nosed plasma gun in model pixels, one list per jointed part,
- * following the reference picture. +z is forward, its right is -x. No Minecraft types.
+ * Geometry of the GDA Drop Trooper and its angular pale-yellow blaster in model pixels, one list per jointed
+ * part, following the showcase video. +z is forward, its right is -x. No Minecraft types.
  */
 public final class TrooperMesh {
     /** Tiles of textures/entity/drop_trooper.png, four to a row. */
     public static final int ORANGE = 0, RUST = 1, YELLOW = 2, WHITE = 3, GREY = 4, DARK = 5, BLACK = 6, RED = 7,
-            NUMBER = 8, EMBLEM = 9, FACE = 10, STEEL = 11;
+            NUMBER = 8, EMBLEM = 9, FACE = 10, PALE = 11;
 
-    public static final float THIGH = 7F, SHIN = 7F, NECK = 13F, SHOULDER_X = 7.4F, SHOULDER_Y = 10.2F;
-    public static final float UPPER = 5.8F, LOWER = 7.2F;
+    public static final float THIGH = 7F, SHIN = 7F, NECK = 12.6F, SHOULDER_X = 7.8F, SHOULDER_Y = 9.4F;
+    public static final float UPPER = 5.8F, LOWER = 7.2F, ANKLE = 2.4F;
     /** Where the bolts leave the gun, in its own pixels. */
-    public static final float MUZZLE_Y = 1.2F, MUZZLE_Z = 18F;
+    public static final float MUZZLE_Y = -3.5F, MUZZLE_Z = 18.8F;
 
     public record Quad(float[] p, float[] uv, float nx, float ny, float nz, boolean glow) {}
 
@@ -122,90 +122,144 @@ public final class TrooperMesh {
         head();
         arms();
         gun();
+        grow("gun", 1.02F);
+    }
+
+    /** Makes a whole part bigger about its own origin. */
+    private static void grow(String name, float by) {
+        for (Quad q : PARTS.get(name)) {
+            for (int i = 0; i < q.p().length; i++) q.p()[i] *= by;
+        }
     }
 
     private static void legs() {
         begin("thigh"); // from the hip down
-        box(BLACK, -1.7, -7.2, -1.7, 1.7, 0.3, 1.7);
-        taper(GREY, -5.6, -1.9, 1.9, 0.6, 2.4, -1.4, -2.1, 2.1, 0.6, 2.2);
-        begin("shin"); // from the knee down
-        box(DARK, -1.6, -5, -1.6, 1.6, 0.2, 1.6);
-        taper(WHITE, -5.2, -2.4, 2.4, -1.9, 2.5, 0.6, -1.9, 1.9, 0.4, 2.3);
-        box(ORANGE, -1.5, 0.6, 1.4, 1.5, 1.6, 2.6); // knee cap
-        taper(BLACK, -7.3, -2.6, 2.6, -2.4, 3.8, -5.2, -2.3, 2.3, -2.1, 2.6); // boot
-        box(STEEL, -2.2, -6.6, 3.2, 2.2, -5.8, 3.9);
+        box(BLACK, -1.9, -7.2, -1.9, 1.9, 0.3, 1.9);
+        taper(WHITE, -6, -2.6, 2.6, -1.2, 2.8, -1.2, -2.3, 2.3, -1, 2.5);
+        box(DARK, -2.8, -4.6, -1, 2.8, -3.6, 1.6);
+        begin("shin"); // from the knee down to the ankle
+        rod(BLACK, 1.9, -2.9, 0, 0.6, 2.9, 0, 0.6); // the round black knee joint
+        box(BLACK, -1.7, -7, -1.7, 1.7, 0, 1.7);
+        taper(WHITE, -7, -2.9, 2.9, -2.4, 3.0, -1.4, -2.4, 2.4, -1.8, 2.4);
+        box(DARK, -3.3, -3.4, -2.3, 3.3, 0.8, 3.6); // the big navy knee guard with its triangle
+        plate(EMBLEM, 3.65, -1.7, 0.2, -1.7, -2.6, 1.7, -2.6, 1.7, 0.2);
+        box(RED, -0.6, -6.6, 2.9, 0.6, -5.8, 3.3);
+        box(RED, -0.6, -4.9, 2.7, 0.6, -4.1, 3.2);
+        begin("boot"); // from the ankle down, kept flat on the ground
+        taper(DARK, -0.8, -2.8, 2.8, -2.6, 3.0, 0.6, -2.4, 2.4, -2.2, 2.4);
+        taper(BLACK, -2.4, -3.2, 3.2, -3.0, 4.4, -0.8, -3.0, 3.0, -2.8, 3.4);
+        box(RED, -0.7, -1.7, 3.9, 0.7, -1.0, 4.3);
+        box(WHITE, -3.3, -2.0, -1.4, 3.3, -1.3, 1.8);
     }
 
     private static void torso() {
         begin("torso"); // from the hips up
-        box(BLACK, -4.4, -1.2, -2.6, 4.4, 2.2, 2.6); // pelvis
-        taper(DARK, -3.8, -1.7, 1.7, 1.8, 3.4, 0.6, -2.9, 2.9, 2, 3.7);
-        plate(EMBLEM, 3.75, -1.7, 0.2, -1.5, -3, 1.5, -3, 1.7, 0.2); // the triangle badge
-        box(RED, -0.5, 1, 2.6, 0.5, 1.9, 3.2);
-        box(BLACK, -3.6, 2.2, -2.4, 3.6, 5.2, 2.4); // waist
-        rod(DARK, 0.6, -2.4, 1.5, 2.6, -3.4, 5.6, 3);
-        rod(DARK, 0.6, 2.4, 1.5, 2.6, 3.4, 5.6, 3);
-        taper(WHITE, 5, -5, 5, -3, 3.4, 8, -6.4, 6.4, -3.6, 4.4); // chest
-        taper(WHITE, 8, -6.4, 6.4, -3.6, 4.4, 12.6, -5.2, 5.2, -3, 3.4);
-        box(DARK, 0.6, 6.6, 4.1, 2, 8.8, 4.7); // the lamp on the chest
-        box(RED, 0.95, 7.3, 4.6, 1.65, 8, 4.95);
-        box(RED, -4.9, 5.6, 3.3, -4.1, 6.4, 3.9);
-        box(DARK, -3.9, 12.4, -3, 3.9, 13.4, 3.2); // collar
-        box(GREY, -4, 4.4, -5.6, 4, 11.8, -3.4); // power pack
-        box(DARK, -3, 5.2, -6.4, -0.8, 10.8, -5.4);
-        box(DARK, 0.8, 5.2, -6.4, 3, 10.8, -5.4);
+        box(BLACK, -4.6, -1.4, -2.8, 4.6, 2.2, 2.8); // pelvis
+        taper(DARK, -3.0, -2.0, 2.0, 1.6, 3.3, 0.8, -3.0, 3.0, 2.0, 3.7);
+        box(RED, -0.6, -0.8, 3.2, 0.6, 0.1, 3.6);
+        box(BLACK, -4.0, 2.0, -2.8, 4.0, 4.8, 3.0); // waist
+        box(YELLOW, -4.3, 2.4, -3.0, 4.3, 3.4, 3.2);
+        taper(WHITE, 4.6, -4.8, 4.8, -3.2, 4.0, 8.2, -6.2, 6.2, -3.6, 5.4); // the chest plate
+        taper(WHITE, 8.2, -6.2, 6.2, -3.6, 5.4, 11.6, -5.2, 5.2, -3.2, 3.6);
+        box(DARK, -2.4, 5.2, 4.2, 2.4, 7.6, 5.2);
+        box(RED, -0.6, 6.0, 5.1, 0.6, 6.8, 5.5);
+        box(BLACK, -5.4, 5.0, 3.0, -3.6, 6.4, 4.6);
+        box(BLACK, 3.6, 5.0, 3.0, 5.4, 6.4, 4.6);
+        box(BLACK, -4.2, 11.4, -3.4, 4.2, 13.0, 3.4); // collar
+        box(BLACK, -5.0, 2.8, -6.6, 5.0, 12.0, -3.4); // backpack
+        box(DARK, -3.8, 4.0, -7.6, 3.8, 10.6, -6.4);
+        box(YELLOW, -5.2, 8.6, -6.8, 5.2, 9.8, -3.6);
+        box(RED, -1.4, 5.4, -7.9, -0.4, 6.4, -7.5);
+        box(RED, 0.4, 5.4, -7.9, 1.4, 6.4, -7.5);
+        collar();
+        pods();
+    }
 
-        // its right shoulder: a squared rust-orange pod stamped 03, on a yellow band
-        taper(ORANGE, 10.6, -11.8, -5.8, -3.2, 3.2, 15.2, -11.2, -6.2, -3.2, 3.2);
-        box(RUST, -12.2, 10.8, -2.8, -11.2, 13.6, 2.8);
-        box(BLACK, -12.4, 12.2, -2.2, -12.1, 13, 2.2);
-        plate(NUMBER, 3.3, -10.6, 14.6, -10.6, 11.6, -6.8, 11.6, -6.8, 14.6);
-        box(YELLOW, -11.9, 9.5, -3.3, -5.8, 10.7, 3.3);
-        box(BLACK, -11.2, 8.6, -2.8, -6, 9.6, 2.8);
+    /** Its right shoulder is a squared pod stamped 03; its left a slab canted up and out with a rail along it. */
+    private static void pods() {
+        side(ORANGE, -1, 6.4, 13.0, 8.6, -4.8, 3.4, 15.8, -6.2, 2.2);
+        side(YELLOW, -1, 6.2, 13.25, 9.9, -5.1, 3.45, 11.3, -5.4, 3.3);
+        side(BLACK, -1, 6.3, 13.15, 9.1, -4.95, 3.5, 9.9, -5.1, 3.45);
+        side(RUST, -1, 13.0, 13.9, 11.8, -4.6, 2.2, 14.8, -5.2, 1.8);
+        plate(NUMBER, 3.45, -12.2, 14.8, -12.2, 11.6, -7.2, 11.6, -7.2, 14.8);
 
-        // its left shoulder: a slab canted up and outwards with a lug at each end
-        solid(ORANGE, new float[][]{v(5.8, 10.6, -3.2), v(11.6, 9.4, -3.2), v(11.6, 9.4, 3.2), v(5.8, 10.6, 3.2),
-                v(6.4, 14.4, -3.2), v(12.4, 12.8, -3.2), v(12.4, 12.8, 3.2), v(6.4, 14.4, 3.2)});
-        solid(BLACK, new float[][]{v(7.4, 14.25, -2.2), v(11.4, 13.2, -2.2), v(11.4, 13.2, 2.2), v(7.4, 14.25, 2.2),
-                v(7.5, 14.6, -2.2), v(11.5, 13.55, -2.2), v(11.5, 13.55, 2.2), v(7.5, 14.6, 2.2)});
-        box(RUST, 10.6, 12.6, 2.4, 12.8, 14, 3.8);
-        box(RUST, 10.6, 12.6, -3.8, 12.8, 14, -2.4);
-        solid(YELLOW, new float[][]{v(5.8, 9.5, -3.3), v(11.7, 8.3, -3.3), v(11.7, 8.3, 3.3), v(5.8, 9.5, 3.3),
-                v(5.8, 10.7, -3.3), v(11.7, 9.5, -3.3), v(11.7, 9.5, 3.3), v(5.8, 10.7, 3.3)});
-        box(BLACK, 6, 8, -2.8, 10.6, 9.4, 2.8);
+        solid(ORANGE, new float[][]{v(6.2, 11.2, -4.6), v(11.4, 7.4, -4.6), v(11.4, 7.4, 3.2), v(6.2, 11.2, 3.2),
+                v(8.8, 16.2, -5.4), v(14.4, 11.8, -5.4), v(14.4, 11.8, 2.6), v(8.8, 16.2, 2.6)});
+        solid(BLACK, new float[][]{v(10.6, 15.1, -4.0), v(11.6, 14.35, -4.0), v(11.6, 14.35, 2.0), v(10.6, 15.1, 2.0),
+                v(11.1, 15.75, -4.0), v(12.1, 15.0, -4.0), v(12.1, 15.0, 2.0), v(11.1, 15.75, 2.0)});
+        solid(YELLOW, new float[][]{v(6.0, 11.0, -4.9), v(11.6, 7.0, -4.9), v(11.6, 7.0, 3.5), v(6.0, 11.0, 3.5),
+                v(6.8, 12.4, -4.9), v(12.4, 8.4, -4.9), v(12.4, 8.4, 3.5), v(6.8, 12.4, 3.5)});
+    }
+
+    /** A block on one side of the body whose top is shifted against its bottom. */
+    private static void side(int mat, int side, double in, double out, double y0, double az0, double az1,
+                             double y1, double bz0, double bz1) {
+        double a = side < 0 ? -out : in, b = side < 0 ? -in : out;
+        taper(mat, y0, a, b, az0, az1, y1, a, b, bz0, bz1);
     }
 
     private static void head() {
-        begin("head"); // from the collar up, inside an open black hood
-        box(BLACK, -5, -0.6, -3.2, -3.8, 6.6, 2.2);
-        box(BLACK, 3.8, -0.6, -3.2, 5, 6.6, 2.2);
-        taper(BLACK, 6.6, -5, 5, -3.2, 2.2, 8, -3.8, 3.8, -3, 2);
-        box(DARK, -4, -0.6, -3.6, 4, 6.8, -2.6);
-        box(DARK, -4.4, -0.8, 1.4, 4.4, 0.3, 3.2); // chin rim
-        taper(BLACK, 0.2, -2.9, 2.9, -2.6, 2.8, 4.4, -3.3, 3.3, -2.6, 3.2); // helmet
-        taper(BLACK, 4.4, -3.3, 3.3, -2.6, 3.2, 6.4, -2.2, 2.2, -2, 2);
-        plate(FACE, 3.35, -2.6, 4.4, -1.6, 1.2, 1.6, 1.2, 2.6, 4.4);
-        plate(RED, 3.45, -2.5, 4.2, -2.1, 2.7, -0.55, 2.55, -0.75, 3.5); // eyes, drawn down towards the middle
-        plate(RED, 3.45, 0.75, 3.5, 0.55, 2.55, 2.1, 2.7, 2.5, 4.2);
-        taper(GREY, 0.6, -0.3, 0.3, 3, 3.6, 4.4, -0.65, 0.65, 3, 3.75); // nose ridge
-        box(DARK, -4.4, 7.6, -1.4, -1.6, 9.6, 1.4); // twin lamps on the corner of the hood
-        box(RED, -4, 8.2, 1.35, -3.1, 9, 1.7);
-        box(RED, -2.8, 8.2, 1.35, -1.9, 9, 1.7);
+        begin("head"); // his own head, small and black, well inside the collar
+        box(BLACK, -2.2, -1.2, -2.2, 2.2, 0.6, 2.2); // neck
+        column(0.2, 3.7, 3.2, 1.2, 6.9, 3.7, 3.2, 1.2);
+        column(6.9, 3.7, 3.2, 1.2, 8.2, 2.5, 2.1, 0.9);
+        plate(FACE, 3.28, -3.2, 7.2, -3.2, 0.5, 3.2, 0.5, 3.2, 7.2); // the skull design on the front
+        // two glowing eyes, slanting down towards the nose
+        plate(RED, 3.4, -2.9, 5.15, -2.45, 3.05, -0.8, 3.05, -0.65, 4.55);
+        plate(RED, 3.4, 0.65, 4.55, 0.8, 3.05, 2.45, 3.05, 2.9, 5.15);
+    }
+
+    /** A block with its upright edges cut off, from one height and size to another. */
+    private static void column(double y0, double x0, double z0, double c0, double y1, double x1, double z1, double c1) {
+        float[][] low = ring(y0, x0, z0, c0), high = ring(y1, x1, z1, c1);
+        float[] in = v(0, (y0 + y1) / 2, 0), top = v(0, y1, 0), bottom = v(0, y0, 0);
+        for (int i = 0; i < 8; i++) {
+            int j = (i + 1) % 8;
+            quad(BLACK, in, high[i], low[i], low[j], high[j]);
+            quad(BLACK, in, top, high[i], high[j], top);
+            quad(BLACK, in, bottom, low[j], low[i], bottom);
+        }
+    }
+
+    private static float[][] ring(double y, double x, double z, double c) {
+        return new float[][]{v(-x + c, y, z), v(x - c, y, z), v(x, y, z - c), v(x, y, -z + c),
+                v(x - c, y, -z), v(-x + c, y, -z), v(-x, y, -z + c), v(-x, y, z - c)};
+    }
+
+    /** The high black collar standing open round the head, arched over behind it, with its lamp box on one corner. */
+    private static void collar() {
+        for (int side = -1; side <= 1; side += 2) {
+            side(BLACK, side, 4.3, 6.4, 11.4, -4.0, 3.0, 19.6, -4.0, 1.8);
+            solid(BLACK, side > 0
+                    ? new float[][]{v(4.3, 19.6, -4), v(6.4, 19.6, -4), v(6.4, 19.6, 1.8), v(4.3, 19.6, 1.8),
+                            v(2.6, 21.2, -4), v(4.4, 22.0, -4), v(4.4, 22.0, 0.6), v(2.6, 21.2, 0.6)}
+                    : new float[][]{v(-6.4, 19.6, -4), v(-4.3, 19.6, -4), v(-4.3, 19.6, 1.8), v(-6.4, 19.6, 1.8),
+                            v(-4.4, 22.0, -4), v(-2.6, 21.2, -4), v(-2.6, 21.2, 0.6), v(-4.4, 22.0, 0.6)});
+            side(DARK, side, 4.0, 5.2, 11.4, 2.4, 3.9, 14.6, 2.0, 3.3); // the rim at the throat
+        }
+        box(BLACK, -4.4, 20.2, -4.0, 4.4, 22.0, -1.2);
+        box(BLACK, -4.6, 11.4, -4.6, 4.6, 20.4, -3.8);
+        box(BLACK, -4.4, 11.4, 2.4, 4.4, 12.6, 4.0);
+        box(DARK, -7.0, 20.4, -2.6, -2.8, 23.0, 0.8); // the lamp box
+        box(RED, -6.5, 21.1, 0.8, -5.1, 22.3, 1.2);
+        box(RED, -4.7, 21.1, 0.8, -3.3, 22.3, 1.2);
     }
 
     private static void arms() {
         for (String side : new String[]{"_l", "_r"}) {
             begin("uparm" + side); // hangs from the shoulder
-            box(BLACK, -1.7, -6.2, -1.7, 1.7, 0.6, 1.7);
-            box(GREY, -1.9, -3.2, -1.9, 1.9, -1.8, 1.9);
+            box(BLACK, -1.8, -6.2, -1.8, 1.8, 0.6, 1.8);
+            box(WHITE, -2.7, -6.0, -2.6, 2.7, -1.2, 2.6);
+            box(DARK, -2.85, -2.2, -2.75, 2.85, -1.2, 2.75);
+            for (int s = -1; s <= 1; s += 2) {
+                box(BLACK, s * 2.75 - 0.15, -5.2, -1.7, s * 2.75 + 0.15, -2.6, -0.5);
+                box(BLACK, s * 2.75 - 0.15, -5.2, 0.5, s * 2.75 + 0.15, -2.6, 1.7);
+            }
             begin("forearm" + side); // hangs from the elbow, hand and all
             box(BLACK, -1.6, -1, -1.6, 1.6, 0.8, 1.6);
-            taper(WHITE, -5.9, -2.9, 2.9, -2.9, 2.9, -0.5, -2.3, 2.3, -2.3, 2.3);
-            box(DARK, -3.05, -5.3, -3.05, 3.05, -4.5, 3.05);
-            box(BLACK, -0.75, -3.9, 2.4, 0.75, -1.2, 3.05); // the slot in the gauntlet
-            box(BLACK, -0.75, -3.9, -3.05, 0.75, -1.2, -2.4);
-            box(BLACK, -1.6, -8, -1.5, 1.6, -5.9, 1.5); // hand
-            box(DARK, -1.7, -7.6, -1.6, 1.7, -7, 1.6);
+            taper(WHITE, -5.6, -2.4, 2.4, -2.4, 2.4, -0.8, -2.0, 2.0, -2.0, 2.0);
+            box(DARK, -2.55, -5.6, -2.55, 2.55, -4.7, 2.55);
+            box(BLACK, -1.7, -8, -1.6, 1.7, -5.6, 1.6); // hand
         }
     }
 
@@ -216,15 +270,15 @@ public final class TrooperMesh {
         box(BLACK, -0.8, -3.4, -1, 0.8, -0.6, 1); // grip
         box(BLACK, 0.2, -2.8, 3.8, 2, -1.4, 5.8); // fore grip
         rod(BLACK, 2.3, 0, 0.2, -1.5, 0, -2.6, -8.5); // the fat canister slung under the back
-        rod(YELLOW, 2.45, 0, -0.1, -2.6, 0, -0.45, -3.7);
+        rod(PALE, 2.45, 0, -0.1, -2.6, 0, -0.45, -3.7);
         rod(DARK, 1.8, 0, -2.6, -8.5, 0, -2.9, -9.4);
         // the yellow fork: a shared root and two long jaws
-        profile(YELLOW, 2.3, 3, -2.4, 8.6, -2.4, 9.4, 5, 4.6, 5);
-        profile(YELLOW, 2.2, 8.6, 2.6, 16.4, 2.6, 17.6, 5, 9.4, 5); // upper jaw
-        profile(YELLOW, 2.1, 16.4, 2.6, 19.8, 1.4, 20.6, 3.2, 17.6, 5);
+        profile(PALE, 2.3, 3, -2.4, 8.6, -2.4, 9.4, 5, 4.6, 5);
+        profile(PALE, 2.2, 8.6, 2.6, 16.4, 2.6, 17.6, 5, 9.4, 5); // upper jaw
+        profile(PALE, 2.1, 16.4, 2.6, 19.8, 1.4, 20.6, 3.2, 17.6, 5);
         profile(BLACK, 1.7, 9, 1.6, 13, 1.6, 13, 2.7, 9, 2.7); // the stepped dark inner edge
         profile(BLACK, 1.7, 13, 1, 18.6, 1, 18, 2.7, 13, 2.7);
-        profile(YELLOW, 2.2, 8, -2.4, 15.8, -2.4, 16.6, 0.2, 8.6, 0.2); // lower jaw
+        profile(PALE, 2.2, 8, -2.4, 15.8, -2.4, 16.6, 0.2, 8.6, 0.2); // lower jaw
         box(BLACK, -1.5, 0.2, 8.6, 1.5, 0.8, 14.5);
         for (double[] rivet : new double[][]{{5.4, 0.6}, {6, -1.4}, {14.6, -1.2}, {16, 3.8}}) {
             box(BLACK, -2.45, rivet[1] - 0.45, rivet[0] - 0.45, 2.45, rivet[1] + 0.45, rivet[0] + 0.45);

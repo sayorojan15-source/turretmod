@@ -29,13 +29,14 @@ public class EradPodRenderer extends EntityRenderer<EradPod> {
         return TEXTURE;
     }
 
-    private static void part(String name, PoseStack pose, MultiBufferSource buffers, int light) {
-        VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE));
+    private static void part(String name, PoseStack pose, MultiBufferSource buffers, int light, int alpha) {
+        VertexConsumer out = buffers.getBuffer(alpha < 255 ? RenderType.entityTranslucent(TEXTURE)
+                : RenderType.entityCutoutNoCull(TEXTURE));
         PoseStack.Pose last = pose.last();
         for (EradMesh.Quad q : EradMesh.part(name)) {
             for (int i = 0; i < 4; i++) {
                 out.addVertex(last, q.p()[i * 3] / 16F, q.p()[i * 3 + 1] / 16F, q.p()[i * 3 + 2] / 16F)
-                        .setColor(255, 255, 255, 255).setUv(q.uv()[i * 2], q.uv()[i * 2 + 1])
+                        .setColor(255, 255, 255, alpha).setUv(q.uv()[i * 2], q.uv()[i * 2 + 1])
                         .setOverlay(OverlayTexture.NO_OVERLAY).setLight(q.glow() ? 0xF000F0 : light)
                         .setNormal(last, q.nx(), q.ny(), q.nz());
             }
@@ -45,57 +46,60 @@ public class EradPodRenderer extends EntityRenderer<EradPod> {
     @Override
     public void render(EradPod pod, float yaw, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
         float age = pod.age() + partial;
-        float open = EradSpec.hatch(age);
         float since = age - EradSpec.FALL;
+        int alpha = (int) (255 * EradSpec.visible(age));
+        if (alpha <= 8) return;
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees(-pod.getYRot()));
-        pose.pushPose();
-        if (since >= 0 && since < 14) { // the hull squats on its legs, then settles
-            float squat = Mth.sin(since / 14F * Mth.PI) * (1F - since / 14F);
-            pose.translate(0, -squat * 0.35F, 0);
-        }
-        part("shell", pose, buffers, light);
 
-        pose.pushPose();
-        pose.translate(0, EradMesh.HINGE_Y / 16F, EradMesh.HINGE_Z / 16F);
-        pose.mulPose(Axis.XP.rotationDegrees(open * EradMesh.HATCH_SWING));
-        part("hatch", pose, buffers, light);
+        pose.pushPose(); // the hull, leaning a little while it is still steering itself down
+        if (since < 0) {
+            pose.translate(0, 2F, 0);
+            pose.mulPose(Axis.ZP.rotationDegrees(EradSpec.tilt(age)));
+            pose.translate(0, -2F, 0);
+        } else if (since < 12) { // it takes the weight on its legs
+            pose.translate(0, -Mth.sin(since / 12F * Mth.PI) * (1F - since / 12F) * 0.3F, 0);
+        }
+        part("shell", pose, buffers, light, alpha);
+        if (since < 0) thruster(pod, age, pose, buffers);
         pose.popPose();
 
-        for (int side = -1; side <= 1; side += 2) {
+        // the door and the side cover: in place until they blow off, then tumbling, then lying flat
+        for (int which = 0; which < 2; which++) {
+            float[] at = EradSpec.panel(which, age);
             pose.pushPose();
-            pose.mulPose(Axis.YP.rotationDegrees(side * EradMesh.FLAP_ANGLE));
-            pose.translate(0, EradMesh.FLAP_Y / 16F, EradMesh.FLAP_RADIUS / 16F);
-            pose.mulPose(Axis.XP.rotationDegrees(open * 115F));
-            part("flap", pose, buffers, light);
+            pose.translate(at[0] / 16F, at[1] / 16F, at[2] / 16F);
+            pose.mulPose(Axis.YP.rotationDegrees(at[4]));
+            pose.mulPose(Axis.XP.rotationDegrees(at[3]));
+            part(which == 0 ? "door" : "cover", pose, buffers, light, alpha);
             pose.popPose();
         }
 
-        if (since < 0) { // burning its way down
-            float flicker = 0.85F + Mth.sin(age * 4.3F) * 0.15F;
-            Effects.sprite(pose, buffers, entityRenderDispatcher.cameraOrientation(), 0, -2F, 0, 52F * flicker,
-                    age * 31F, 4, 2, 190);
-            for (int i = 0; i < 4; i++) {
-                pose.pushPose();
-                pose.mulPose(Axis.YP.rotationDegrees(45F + i * 90F));
-                pose.translate(0, 0, 1.5F);
-                pose.mulPose(Axis.XP.rotationDegrees(-90F)); // the tongue now points up, streaming behind
-                Effects.tongue(pose, buffers, 0, 0, 8F, (34F + Mth.sin(age * 3F + i) * 8F), 12F, age * 40F + i * 45F, 0);
-                pose.popPose();
-            }
-        }
-        pose.popPose();
-
-        if (since >= 0 && since < 12) { // shockwave racing outwards along the ground
-            float grow = 1F + since * 0.75F;
+        if (since >= 0 && since < 14) { // dust rolling out along the ground, the thruster's blue dying away
+            float grow = 1.4F + since * 0.32F;
             pose.pushPose();
             pose.scale(grow, 1F, grow);
-            part("ring", pose, buffers, 0xF000F0);
+            part("ring", pose, buffers, light, (int) (230 * (1F - since / 14F)));
             pose.popPose();
-            Effects.sprite(pose, buffers, entityRenderDispatcher.cameraOrientation(), 0, 8F, 0,
-                    60F + since * 16F, 0, 4, 2, (int) (220 * (1F - since / 12F)));
+            Effects.sprite(pose, buffers, entityRenderDispatcher.cameraOrientation(), 0, 3F, 0,
+                    66F * (1F - since / 14F), 0, 5, 2, (int) (230 * (1F - since / 14F)));
         }
         pose.popPose();
         super.render(pod, yaw, partial, pose, buffers, light);
+    }
+
+    /** The blue-white jet under the pod, long while high and crushed short as the ground comes up. */
+    private void thruster(EradPod pod, float age, PoseStack pose, MultiBufferSource buffers) {
+        float flicker = 0.9F + Mth.sin(age * 4.3F) * 0.1F;
+        float length = Math.min(52F, (float) EradSpec.height(age) * 16F + 8F) * flicker;
+        for (int i = 0; i < 3; i++) {
+            pose.pushPose();
+            pose.mulPose(Axis.XP.rotationDegrees(90F)); // tongues run along +z, so this points them down
+            Effects.tongue(pose, buffers, 0, 0, -3F, length, 17F, i * 60F + age * 23F, 1);
+            pose.popPose();
+        }
+        Effects.sprite(pose, buffers, entityRenderDispatcher.cameraOrientation(), 0, -3F, 0, 54F * flicker, 0, 5, 2, 235);
+        Effects.sprite(pose, buffers, entityRenderDispatcher.cameraOrientation(), 0, 0F, 0, 24F * flicker,
+                age * 37F, 2 + (pod.getId() + (int) age & 1), 2, 255);
     }
 }

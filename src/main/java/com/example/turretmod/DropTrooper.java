@@ -124,6 +124,7 @@ public class DropTrooper extends PathfinderMob implements Gunner {
         super.customServerAiStep();
         if (emerging()) {
             if (from == null) entityData.set(EMERGING, false); // saved half way out
+            else coverFire((ServerLevel) level()); // it shoots from the doorway if something is in front of it
             return;
         }
         ServerLevel level = (ServerLevel) level();
@@ -154,6 +155,17 @@ public class DropTrooper extends PathfinderMob implements Gunner {
             patrol();
         }
         entityData.set(AIMING, target != null);
+    }
+
+    /** A shot on the way out of the pod: only at something ahead, so it does not spin round in the doorway. */
+    private void coverFire(ServerLevel level) {
+        if (cooldown > 0) cooldown--;
+        if (tickCount % 8 == 0 || (target != null && !target.isAlive())) target = findTarget();
+        if (target == null) return;
+        float yaw = (float) (Mth.atan2(target.getZ() - getZ(), target.getX() - getX()) * Mth.RAD_TO_DEG) - 90F;
+        boolean ahead = Math.abs(Mth.wrapDegrees(yaw - getYRot())) < 40F;
+        entityData.set(AIMING, ahead);
+        if (ahead && cooldown == 0 && distanceTo(target) <= EradSpec.RANGE && hasLineOfSight(target)) fire(level);
     }
 
     private void face(LivingEntity entity) {
@@ -241,6 +253,16 @@ public class DropTrooper extends PathfinderMob implements Gunner {
 
     @Override
     public boolean isCustomNameVisible() { return false; }
+
+    /** Collapses and stays lying there for a moment before he is cleared away. */
+    @Override
+    protected void tickDeath() {
+        deathTime++;
+        if (deathTime >= TrooperAnim.DIE_TICKS && !level().isClientSide() && !isRemoved()) {
+            level().broadcastEntityEvent(this, (byte) 60); // the usual puff of smoke
+            remove(RemovalReason.KILLED);
+        }
+    }
 
     // ---------------- client animation ----------------
 

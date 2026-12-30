@@ -6,25 +6,22 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Geometry of the Erad MK3 in model pixels: standing on y = 0, the big hatch facing +z.
- * Parts: "shell", "hatch" (origin at its hinge), "flap" (origin at its hinge, faces +z), "ring".
+ * Geometry of the Erad MK3 in model pixels, following the showcase video: a tall six sided capsule standing on
+ * y = 0 with its doorway facing +z, three long white blades running up past its crown, orange pods on its flanks.
+ * Parts: "shell", "door" and "cover" (both centred on their own middle, facing +z), "ring".
  * The texture is a 4 by 4 sheet of flat painted tiles.
  */
 public final class EradMesh {
-    public static final int WHITE = 0, GREY = 1, ORANGE = 2, NAVY = 3, DARK = 4, BLACK = 5, LAMP = 6, STAR = 7,
-            STEEL = 8, RED = 9, DUST = 10, TREAD = 11;
-    public static final float HINGE_Y = 9F, HINGE_Z = 22F, FLAP_Y = 19F, FLAP_RADIUS = 27F, FLAP_ANGLE = 62F;
-    /** Degrees the big hatch swings so that its tip rests on the ground. */
-    public static final float HATCH_SWING = 100F;
+    public static final int WHITE = 0, GREY = 1, ORANGE = 2, NAVY = 3, DARK = 4, BLACK = 5, LAMP = 6, EMBLEM = 7,
+            STEEL = 8, RED = 9, DUST = 10, HAZARD = 11, DEEP = 12;
 
     public record Quad(float[] p, float[] uv, float nx, float ny, float nz, boolean glow) {}
 
     private static final Map<String, List<Quad>> PARTS = new HashMap<>();
     private static List<Quad> current;
-    // Height and radius of each ring of the hull, bottom to top.
-    private static final float[][] PROFILE = {{3, 14}, {9, 22}, {19, 27}, {31, 28}, {42, 25}, {51, 18}, {58, 9}};
-    private static final int[] BANDS = {NAVY, NAVY, GREY, WHITE, WHITE, ORANGE};
-    private static final float STEP = 30F; // twelve sides
+    // Height and corner radius of each ring of the hull, bottom to top.
+    private static final float[][] HULL = {{5, 17}, {10, 23}, {16, 24}, {32, 22.5F}, {47, 18}, {63, 9}};
+    private static final int[] BANDS = {NAVY, HAZARD, ORANGE, ORANGE, ORANGE};
 
     private EradMesh() {}
 
@@ -42,9 +39,10 @@ public final class EradMesh {
         return v((float) Math.sin(a) * radius, y, (float) Math.cos(a) * radius);
     }
 
+    /** Corners go round the face; the texture's top edge runs from d to c. */
     private static void quad(int tile, float[] a, float[] b, float[] c, float[] d) {
-        float ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
-        float vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+        float ux = c[0] - a[0], uy = c[1] - a[1], uz = c[2] - a[2];
+        float vx = d[0] - b[0], vy = d[1] - b[1], vz = d[2] - b[2];
         float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
         float n = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
         if (n < 1.0E-4F) { nx = 0; ny = 1; nz = 0; n = 1; }
@@ -55,7 +53,7 @@ public final class EradMesh {
 
     /** A solid between two four-cornered ends. */
     private static void solid(int tile, float[][] a, float[][] b) {
-        quad(tile, a[0], a[3], a[2], a[1]);
+        quad(tile, a[1], a[0], a[3], a[2]);
         quad(tile, b[0], b[1], b[2], b[3]);
         for (int i = 0; i < 4; i++) {
             int j = (i + 1) % 4;
@@ -68,117 +66,117 @@ public final class EradMesh {
                 new float[][]{v(x0, y0, z1), v(x1, y0, z1), v(x1, y1, z1), v(x0, y1, z1)});
     }
 
-    /** A thick curved panel covering one twelfth of the hull between two rings. */
-    private static void panel(int outer, float azimuth, float y0, float r0, float y1, float r1, float oy, float oz) {
-        float a = azimuth - STEP / 2, b = azimuth + STEP / 2;
-        float[] p0 = polar(a, r0, y0), p1 = polar(b, r0, y0), p2 = polar(b, r1, y1), p3 = polar(a, r1, y1);
-        float[] q0 = polar(a, r0 - 2, y0), q1 = polar(b, r0 - 2, y0), q2 = polar(b, r1 - 2, y1), q3 = polar(a, r1 - 2, y1);
-        for (float[] c : new float[][]{p0, p1, p2, p3, q0, q1, q2, q3}) { c[1] -= oy; c[2] -= oz; }
-        quad(outer, p0, p1, p2, p3);
-        quad(DARK, q1, q0, q3, q2);
-        quad(BLACK, q0, q1, p1, p0); // the lips, so the wall has thickness at the doorway
-        quad(BLACK, p3, p2, q2, q3);
-        quad(BLACK, q0, p0, p3, q3);
-        quad(BLACK, p1, q1, q2, p2);
+    private static void begin(String name) {
+        current = new ArrayList<>();
+        PARTS.put(name, current);
     }
 
     private static void build() {
-        // ---- the hull, open at the front for the hatch
-        current = new ArrayList<>();
-        PARTS.put("shell", current);
-        for (int side = 0; side < 12; side++) {
-            float azimuth = side * STEP;
-            boolean front = side == 0 || side == 1 || side == 11;
-            for (int i = 0; i < PROFILE.length - 1; i++) {
-                if (front && i >= 1 && i <= 3) continue; // the doorway
-                int tile = i == 2 && side % 3 == 0 ? ORANGE : BANDS[i];
-                panel(tile, azimuth, PROFILE[i][0], PROFILE[i][1], PROFILE[i + 1][0], PROFILE[i + 1][1], 0, 0);
-            }
-            // roof and belly
-            quad(WHITE, polar(azimuth - 15, 9, 58), polar(azimuth + 15, 9, 58), v(0, 64, 0), v(0, 64, 0));
-            quad(BLACK, polar(azimuth + 15, 14, 3), polar(azimuth - 15, 14, 3), v(0, 2, 0), v(0, 2, 0));
-            quad(TREAD, polar(azimuth - 15, 20, 9), polar(azimuth + 15, 20, 9), v(0, 9, 0), v(0, 9, 0)); // deck
-        }
-        // Orange door frame
-        for (int s = -1; s <= 1; s += 2) {
-            float[][] line = {{9, 23}, {19, 28}, {31, 29}, {42, 26}};
-            for (int i = 0; i < 3; i++) {
-                float[] a = polar(s * 45F, line[i][1], line[i][0]), b = polar(s * 45F, line[i + 1][1], line[i + 1][0]);
-                solid(ORANGE, new float[][]{v(a[0] - 2, a[1], a[2] - 2), v(a[0] + 2, a[1], a[2] - 2), v(a[0] + 2, a[1], a[2] + 1.5F), v(a[0] - 2, a[1], a[2] + 1.5F)},
-                        new float[][]{v(b[0] - 2, b[1], b[2] - 2), v(b[0] + 2, b[1], b[2] - 2), v(b[0] + 2, b[1], b[2] + 1.5F), v(b[0] - 2, b[1], b[2] + 1.5F)});
-            }
-        }
-        box(ORANGE, -16, 42, 16, 16, 46, 22); // lintel
-        box(LAMP, -5, 43, 22, 5, 45, 22.6F);
-        // Three tall pointed armour fins around the crown, and the thin mast of the reference
-        for (float azimuth : new float[]{180F, 72F, -72F}) fin(azimuth);
-        float[] mast = polar(-105F, 24, 40);
-        box(STEEL, mast[0] - 1, 40, mast[2] - 1, mast[0] + 1, 90, mast[2] + 1);
-        box(RED, mast[0] - 1.5F, 90, mast[2] - 1.5F, mast[0] + 1.5F, 93, mast[2] + 1.5F);
-        // Orange thruster blocks with a yellow hex lamp, and four stubby feet
-        for (int s = -1; s <= 1; s += 2) {
-            float x0 = s * 24, x1 = s * 34;
-            box(ORANGE, Math.min(x0, x1), 14, -10, Math.max(x0, x1), 36, 8);
-            box(GREY, Math.min(x0, x1) + 1, 36, -8, Math.max(x0, x1) - 1, 40, 6);
-            box(BLACK, Math.min(x0, x1) + 2, 9, -7, Math.max(x0, x1) - 2, 14, 5);
-            box(LAMP, s > 0 ? 34 : -34.6F, 22, -4, s > 0 ? 34.6F : -34, 29, 2);
-            box(WHITE, s > 0 ? 17 : -26, 30, -27, s > 0 ? 26 : -17, 46, -17); // rear shoulder pods
-        }
-        for (float azimuth : new float[]{55F, -55F, 135F, -135F}) {
-            float[] top = polar(azimuth, 19, 12), foot = polar(azimuth, 29, 0);
-            solid(NAVY, new float[][]{v(top[0] - 4, 8, top[2] - 4), v(top[0] + 4, 8, top[2] - 4), v(top[0] + 4, 16, top[2] + 4), v(top[0] - 4, 16, top[2] + 4)},
-                    new float[][]{v(foot[0] - 3, 0, foot[2] - 3), v(foot[0] + 3, 0, foot[2] - 3), v(foot[0] + 3, 4, foot[2] + 3), v(foot[0] - 3, 4, foot[2] + 3)});
-            box(BLACK, foot[0] - 5, 0, foot[2] - 5, foot[0] + 5, 2, foot[2] + 5);
-        }
-        box(STAR, -8, 46, -23.5F, 8, 56, -21);              // our own stencil, on the back
-        for (int s = -1; s <= 1; s += 2) box(RED, s * 10 - 2, 12, -26.5F, s * 10 + 2, 15, -24);
-
-        // ---- the big hatch: the three front panels, with a ramp lining inside
-        current = new ArrayList<>();
-        PARTS.put("hatch", current);
-        for (int side = -1; side <= 1; side++) {
-            for (int i = 1; i <= 3; i++) {
-                panel(i == 3 ? WHITE : i == 2 ? GREY : NAVY, side * STEP, PROFILE[i][0], PROFILE[i][1],
-                        PROFILE[i + 1][0], PROFILE[i + 1][1], HINGE_Y, HINGE_Z);
-            }
-        }
-        box(ORANGE, -9, 14, 5.5F, 9, 19, 7.5F);
-        box(STAR, -6, 21, 5, 6, 30, 6.8F);
-        for (int i = 0; i < 6; i++) box(TREAD, -13, 3 + i * 5, -4F, 13, 5 + i * 5, -1.5F); // grips
-        for (int s = -1; s <= 1; s += 2) box(STEEL, s * 15 - 1, 0, -3, s * 15 + 1, 30, 0);
-
-        // ---- a side flap, drawn twice; its origin is the hinge and it faces +z
-        current = new ArrayList<>();
-        PARTS.put("flap", current);
-        solid(WHITE, new float[][]{v(-7, 0, 0), v(7, 0, 0), v(7, 0, 2.5F), v(-7, 0, 2.5F)},
-                new float[][]{v(-5, 22, -2), v(5, 22, -2), v(5, 22, 0.5F), v(-5, 22, 0.5F)});
-        box(ORANGE, -5, 6, 2F, 5, 10, 3.2F);
-        box(BLACK, -7, -1.5F, -0.5F, 7, 1, 3);
-
-        // ---- the shockwave ring, radius 16
-        current = new ArrayList<>();
-        PARTS.put("ring", current);
+        hull();
+        panel("door", 11F, 22F);
+        panel("cover", 8F, 15F);
+        begin("ring"); // a low ring of dust, radius 16
         for (int i = 0; i < 24; i++) {
             float a = i * 15F, b = a + 15F;
-            quad(DUST, polar(a, 16, 1.5F), polar(b, 16, 1.5F), polar(b, 14, 1.5F), polar(a, 14, 1.5F));
+            quad(DUST, polar(a, 16, 1.2F), polar(b, 16, 1.2F), polar(b, 14, 1.2F), polar(a, 14, 1.2F));
         }
     }
 
-    /** A flat pointed plate leaning in over the crown. */
-    private static void fin(float azimuth) {
+    private static void hull() {
+        begin("shell");
+        for (int side = 0; side < 6; side++) {
+            float a = side * 60F - 30F, b = a + 60F;
+            for (int i = 0; i < HULL.length - 1; i++) {
+                float y0 = HULL[i][0], r0 = HULL[i][1], y1 = HULL[i + 1][0], r1 = HULL[i + 1][1];
+                boolean doorway = side == 0 && i >= 1 && i <= 3;
+                if (!doorway) quad(BANDS[i], polar(a, r0, y0), polar(b, r0, y0), polar(b, r1, y1), polar(a, r1, y1));
+                if (!doorway) { // the lining, seen through the doorway
+                    quad(DEEP, polar(b, r0 - 1.6F, y0), polar(a, r0 - 1.6F, y0), polar(a, r1 - 1.6F, y1),
+                            polar(b, r1 - 1.6F, y1));
+                }
+            }
+            quad(BLACK, polar(b, 17, 5), polar(a, 17, 5), v(0, 5, 0), v(0, 5, 0));      // belly
+            quad(DARK, polar(a, 22, 10), polar(b, 22, 10), v(0, 10, 0), v(0, 10, 0));   // the deck they crouch on
+            quad(ORANGE, polar(a, 9, 63), polar(b, 9, 63), v(0, 68, 0), v(0, 68, 0));   // crown
+        }
+        // the doorway: a dark frame coming to a blunt point
+        float[][] frame = {{10, 23}, {16, 24}, {32, 22.5F}, {47, 18}};
+        for (int s = -1; s <= 1; s += 2) {
+            for (int i = 0; i < 3; i++) {
+                float[] p = polar(s * 30F, frame[i][1] + 0.3F, frame[i][0]), q = polar(s * 30F, frame[i + 1][1] + 0.3F, frame[i + 1][0]);
+                solid(NAVY, new float[][]{v(p[0] - 1.4F, p[1], p[2] - 1.4F), v(p[0] + 1.4F, p[1], p[2] - 1.4F), v(p[0] + 1.4F, p[1], p[2] + 1.2F), v(p[0] - 1.4F, p[1], p[2] + 1.2F)},
+                        new float[][]{v(q[0] - 1.4F, q[1], q[2] - 1.4F), v(q[0] + 1.4F, q[1], q[2] - 1.4F), v(q[0] + 1.4F, q[1], q[2] + 1.2F), v(q[0] - 1.4F, q[1], q[2] + 1.2F)});
+            }
+        }
+        box(NAVY, -10, 45, 13, 10, 48, 17);
+        box(LAMP, -3, 45.6F, 17, 3, 47.2F, 17.4F);
+        // three long white blades, their tips capped dark; the two either side of the door carry the emblem
+        for (float azimuth : new float[]{60F, -60F, 180F}) blade(azimuth, azimuth != 180F);
+        // the orange pods on the flanks, each with its lamp and three dots
+        for (int s = -1; s <= 1; s += 2) {
+            solid(ORANGE, new float[][]{v(s * 19, 9, -9), v(s * 30, 9, -9), v(s * 29, 25, -8), v(s * 18, 29, -8)},
+                    new float[][]{v(s * 19, 9, 9), v(s * 30, 9, 9), v(s * 29, 25, 8), v(s * 18, 29, 8)});
+            box(NAVY, s > 0 ? 20 : -29, 5, -7, s > 0 ? 29 : -20, 9, 7);
+            box(BLACK, s > 0 ? 29.4F : -30.2F, 17, -6, s > 0 ? 30.2F : -29.4F, 22, 0);
+            box(LAMP, s > 0 ? 30 : -30.6F, 18.2F, -4.6F, s > 0 ? 30.6F : -30, 20.8F, -1.4F);
+            for (int i = 0; i < 3; i++) box(BLACK, s > 0 ? 29.4F : -30.2F, 12, i * 3F - 0.5F, s > 0 ? 30.2F : -29.4F, 14, i * 3F + 1.5F);
+        }
+        // four stubby legs and the thruster bell between them
+        for (float azimuth : new float[]{40F, -40F, 140F, -140F}) {
+            float[] top = polar(azimuth, 18, 6), foot = polar(azimuth, 25, 0);
+            solid(NAVY, new float[][]{v(foot[0] - 3.4F, 0, foot[2] - 3.4F), v(foot[0] + 3.4F, 0, foot[2] - 3.4F), v(foot[0] + 3.4F, 0, foot[2] + 3.4F), v(foot[0] - 3.4F, 0, foot[2] + 3.4F)},
+                    new float[][]{v(top[0] - 3, 11, top[2] - 3), v(top[0] + 3, 11, top[2] - 3), v(top[0] + 3, 11, top[2] + 3), v(top[0] - 3, 11, top[2] + 3)});
+            box(BLACK, foot[0] - 4, 0, foot[2] - 4, foot[0] + 4, 1.6F, foot[2] + 4);
+        }
+        for (int i = 0; i < 8; i++) {
+            float a = i * 45F, b = a + 45F;
+            quad(BLACK, polar(a, 10, 0.5F), polar(b, 10, 0.5F), polar(b, 7, 5), polar(a, 7, 5));
+        }
+    }
+
+    /** One blade: flat, standing just off the hull, widest low down and narrowing to a capped point. */
+    private static void blade(float azimuth, boolean emblem) {
         double a = Math.toRadians(azimuth);
         float ox = (float) Math.sin(a), oz = (float) Math.cos(a), sx = oz, sz = -ox;
-        float[][] base = slice(ox, oz, sx, sz, 24, 36, 9), middle = slice(ox, oz, sx, sz, 19, 62, 7),
-                tip = slice(ox, oz, sx, sz, 9, 86, 0.6F);
-        solid(WHITE, base, middle);
-        solid(WHITE, middle, tip);
-        float[][] edge = slice(ox, oz, sx, sz, 26, 36, 2), edgeTop = slice(ox, oz, sx, sz, 20.8F, 62, 1.5F);
-        solid(ORANGE, edge, edgeTop); // spine stripe
+        float[][] stations = {{13, 22.6F, 5.5F}, {24, 23.2F, 8}, {45, 19.6F, 7}, {72, 12.5F, 3.2F}, {83, 10.5F, 2}};
+        for (int i = 0; i < stations.length - 1; i++) {
+            solid(i == 3 ? NAVY : WHITE, slice(ox, oz, sx, sz, stations[i][1], stations[i][0], stations[i][2]),
+                    slice(ox, oz, sx, sz, stations[i + 1][1], stations[i + 1][0], stations[i + 1][2]));
+        }
+        if (emblem) {
+            float low = 23.2F + 1.75F - (30 - 24) * 3.6F / 21F, high = 23.2F + 1.75F - (43 - 24) * 3.6F / 21F;
+            quad(EMBLEM, face(ox, oz, sx, sz, low, 30, -6), face(ox, oz, sx, sz, low, 30, 6),
+                    face(ox, oz, sx, sz, high, 43, 6), face(ox, oz, sx, sz, high, 43, -6));
+        }
+    }
+
+    private static float[] face(float ox, float oz, float sx, float sz, float radius, float y, float across) {
+        return v(ox * radius + sx * across, y, oz * radius + sz * across);
     }
 
     private static float[][] slice(float ox, float oz, float sx, float sz, float radius, float y, float half) {
         float cx = ox * radius, cz = oz * radius;
         return new float[][]{v(cx - sx * half - ox * 1.5F, y, cz - sz * half - oz * 1.5F), v(cx + sx * half - ox * 1.5F, y, cz + sz * half - oz * 1.5F),
                 v(cx + sx * half + ox * 1.5F, y, cz + sz * half + oz * 1.5F), v(cx - sx * half + ox * 1.5F, y, cz - sz * half + oz * 1.5F)};
+    }
+
+    /** A blown-off plate: a long hexagon of orange with a black square port. */
+    private static void panel(String name, float w, float h) {
+        begin(name);
+        float[][] outline = {{-w * 0.45F, -h}, {w * 0.45F, -h}, {w, -h * 0.5F}, {w, h * 0.5F}, {w * 0.3F, h},
+                {-w * 0.3F, h}, {-w, h * 0.5F}, {-w, -h * 0.5F}};
+        for (int[] slab : new int[][]{{0, 1, 2, 7}, {7, 2, 3, 6}, {6, 3, 4, 5}}) {
+            for (int face = -1; face <= 1; face += 2) {
+                float[][] c = new float[4][];
+                for (int i = 0; i < 4; i++) c[i] = v(outline[slab[i]][0], outline[slab[i]][1], face * 1.2F);
+                quad(ORANGE, c[0], c[1], c[2], c[3]);
+            }
+        }
+        for (int i = 0; i < 8; i++) {
+            float[] a = outline[i], b = outline[(i + 1) % 8];
+            quad(DARK, v(a[0], a[1], -1.2F), v(b[0], b[1], -1.2F), v(b[0], b[1], 1.2F), v(a[0], a[1], 1.2F));
+        }
+        box(BLACK, -w * 0.3F, -h * 0.05F, -1.7F, w * 0.3F, h * 0.22F, 1.7F);
+        for (int s = -1; s <= 1; s += 2) box(NAVY, -w * 0.55F, s * h * 0.55F - 0.8F, -1.5F, w * 0.55F, s * h * 0.55F + 0.8F, 1.5F);
     }
 }

@@ -1,7 +1,6 @@
 package com.example.turretmod;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -73,10 +72,7 @@ public class EradPod extends Entity {
         ServerLevel level = (ServerLevel) level();
         if (!struck && age >= EradSpec.FALL) strike(level);
         if (deployed < EradSpec.TROOPERS && age >= EradSpec.emergeAt(deployed)) deploy(level, deployed++);
-        if (age > EradSpec.LIFETIME && deployed >= EradSpec.TROOPERS) {
-            level.sendParticles(ParticleTypes.LARGE_SMOKE, getX(), getY() + 1.5, getZ(), 60, 1, 1, 1, 0.03);
-            discard();
-        }
+        if (age > EradSpec.LIFETIME && deployed >= EradSpec.TROOPERS) discard(); // it has dissolved by now
     }
 
     /** The shockwave: throws hostile mobs back. Blocks, players and friends are left alone. */
@@ -101,8 +97,8 @@ public class EradPod extends Entity {
         if (trooper == null) return;
         Vec3 forward = Vec3.directionFromRotation(0, getYRot());
         Vec3 side = new Vec3(-forward.z, 0, forward.x).scale(index == 0 ? 0.5 : -0.5);
-        Vec3 inside = position().add(side).add(forward.scale(0.1)).add(0, 0.5, 0);
-        Vec3 wanted = position().add(side.scale(2.2)).add(forward.scale(4.6));
+        Vec3 inside = position().add(side.scale(0.2)).add(0, 0.6, 0); // on the deck // one at a time through the one door
+        Vec3 wanted = position().add(side.scale(2.4)).add(forward.scale(3.6));
         Vec3 exit = DropTrooper.standing(level, wanted, ground());
         trooper.moveTo(inside.x, inside.y, inside.z, getYRot(), 0F);
         trooper.yBodyRot = trooper.yHeadRot = getYRot();
