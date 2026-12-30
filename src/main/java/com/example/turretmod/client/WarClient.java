@@ -34,6 +34,10 @@ public final class WarClient {
         Level level = machine.level();
         int age = machine.age();
         Vec3 ground = new Vec3(machine.getX(), machine.ground(), machine.getZ());
+        if (machine.deathTime > 0) {
+            death(level, machine);
+            return;
+        }
 
         if (age < WarSpec.COUNTDOWN) {
             beacon(level, ground, age);
@@ -140,6 +144,53 @@ public final class WarClient {
                     0.55F + RANDOM.nextFloat() * 0.3F, 32, shade(0x454240), 0.006F, -1.0E9);
         }
         if (action == WarSpec.FLAME && machine.firing()) fire(level, machine);
+    }
+
+    /** Smoke and sparks while it dies, and everything the final explosion throws up. */
+    private static void death(Level level, WarMachine machine) {
+        int t = machine.deathTime;
+        Vec3 at = machine.position();
+        if (t <= 2) Minecraft.getInstance().getSoundManager().stop(TurretMod.WAR_SHIELD.getId(), SoundSource.BLOCKS);
+        if (t == 1 || t == WarSpec.DEATH_SHOULDER || t == WarSpec.DEATH_ARM || t == WarSpec.DEATH_LAST) {
+            ArtilleryShake.add(at, t == 1 ? 5F : 3F, 40, 12);
+            level.addParticle(ParticleTypes.EXPLOSION, at.x, at.y + (t == 1 ? 4.5 : 3.5), at.z, 0, 0, 0);
+            sparks(level, at.add(0, 4, 0), 30, 0.5);
+            ring(level, at, 2.5, 18, 0.2);
+        }
+        if (t < WarSpec.DEATH_BOOM) {
+            if (t > WarSpec.FIRE_LEFT && t % 2 == 0) {
+                billow(at.x + RANDOM.nextGaussian() * 0.8, at.y + 4.5 + RANDOM.nextDouble(),
+                        at.z + RANDOM.nextGaussian() * 0.8, 0, 0.09, 0, 1F + RANDOM.nextFloat(), 40, shade(0x35302E),
+                        0.004F, -1.0E9);
+                sparks(level, at.add(0, 4.5, 0), 3, 0.2);
+            }
+            return;
+        }
+        if (t != WarSpec.DEATH_BOOM) return;
+        ArtilleryShake.add(at, 10F, 80, 45);
+        WarFlash.flash(at);
+        level.addParticle(ParticleTypes.EXPLOSION_EMITTER, at.x, at.y + 3, at.z, 0, 0, 0);
+        level.addParticle(ParticleTypes.FLASH, at.x, at.y + 4, at.z, 0, 0, 0);
+        ring(level, at, 2, 40, 0.6);
+        ring(level, at, 5, 56, 0.35);
+        sparks(level, at.add(0, 3, 0), 160, 0.9);
+        for (int i = 0; i < 40; i++) {
+            level.addParticle(ParticleTypes.LAVA, at.x + RANDOM.nextGaussian() * 1.5, at.y + 1 + RANDOM.nextDouble() * 3,
+                    at.z + RANDOM.nextGaussian() * 1.5, 0, 0, 0);
+        }
+        for (int i = 0; i < 55; i++) { // the column of smoke it leaves behind
+            billow(at.x + RANDOM.nextGaussian() * 1.6, at.y + 0.5 + RANDOM.nextDouble() * 6,
+                    at.z + RANDOM.nextGaussian() * 1.6, RANDOM.nextGaussian() * 0.12, 0.03 + RANDOM.nextDouble() * 0.1,
+                    RANDOM.nextGaussian() * 0.12, 1.6F + RANDOM.nextFloat() * 1.6F, 60 + RANDOM.nextInt(60),
+                    shade(i % 3 == 0 ? 0x5A4A40 : 0x2E2B2A), 0.004F, at.y + 0.4);
+        }
+    }
+
+    private static void sparks(Level level, Vec3 at, int count, double speed) {
+        for (int i = 0; i < count; i++) {
+            level.addParticle(i % 3 == 0 ? ParticleTypes.FLAME : ParticleTypes.ELECTRIC_SPARK, at.x, at.y, at.z,
+                    RANDOM.nextGaussian() * speed, Math.abs(RANDOM.nextGaussian()) * speed, RANDOM.nextGaussian() * speed);
+        }
     }
 
     private static boolean passed(int before, int now, int at) {

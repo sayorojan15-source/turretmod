@@ -186,7 +186,8 @@ public final class BossMusic {
 
         @Override
         public void tick() {
-            if (fading || boss.isRemoved() || !boss.isAlive()) level -= 0.05F;
+            if (boss instanceof WarMachine machine && machine.deathTime > 0) level -= 0.34F; // ends as it is destroyed
+            else if (fading || boss.isRemoved() || !boss.isAlive()) level -= 0.05F;
             else level = Math.min(1F, level + 0.025F);
             if (level <= 0F) {
                 stop();

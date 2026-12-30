@@ -39,11 +39,12 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
     /** The pose this frame: between the last two the body worked out. */
     private static WarRig.Pose pose(WarMachine machine, float partial) {
         WarRig.Pose p = WarAnim.blend(machine.anim.old, machine.anim.now, partial, partial);
-        if (machine.deathTime > 0) { // buckles at the knees and pitches forward
-            float slump = Math.min(1F, (machine.deathTime + partial) / 18F);
-            p.hip = Mth.lerp(slump * slump, p.hip, 20F);
-            p.lean += 40F * slump;
-            p.roll += 14F * slump;
+        if (machine.deathTime > 0) {
+            float t = Math.min(machine.deathTime + partial, WarSpec.DEATH_BOOM);
+            WarRig.Pose dead = new WarRig.Pose();
+            WarRig.die(dead, t);
+            float over = WarRig.ramp(t, 0, 3); // whatever it was doing is knocked out of it
+            p = WarAnim.blend(p, dead, over, over);
         }
         // Never lets the hips rise further than a leg can reach.
         float reach = WarRig.THIGH + WarRig.SHIN - 0.4F;
@@ -63,6 +64,11 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
     /** cool below 255 drains the green and blue out, so the part looks red hot. */
     private static void part(String name, float[] m, PoseStack.Pose last, VertexConsumer out, int light, int overlay,
                              int cool) {
+        part(name, m, last, out, light, overlay, 255, cool);
+    }
+
+    private static void part(String name, float[] m, PoseStack.Pose last, VertexConsumer out, int light, int overlay,
+                             int red, int cool) {
         for (WarMesh.Quad q : WarMesh.part(name)) {
             float nx = m[0] * q.nx() + m[1] * q.ny() + m[2] * q.nz();
             float ny = m[4] * q.nx() + m[5] * q.ny() + m[6] * q.nz();
@@ -72,7 +78,7 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
                 out.addVertex(last, (m[0] * x + m[1] * y + m[2] * z + m[3]) / 16F,
                                 (m[4] * x + m[5] * y + m[6] * z + m[7]) / 16F,
                                 (m[8] * x + m[9] * y + m[10] * z + m[11]) / 16F)
-                        .setColor(255, cool, cool, 255).setUv(q.uv()[i * 2], q.uv()[i * 2 + 1]).setOverlay(overlay)
+                        .setColor(red, cool, cool, 255).setUv(q.uv()[i * 2], q.uv()[i * 2 + 1]).setOverlay(overlay)
                         .setLight(q.glow() ? 0xF000F0 : light).setNormal(last, nx, ny, nz);
             }
         }
@@ -81,7 +87,7 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
     @Override
     public boolean shouldRender(WarMachine machine, Frustum frustum, double x, double y, double z) {
         // While the beacon burns the machine is high overhead; the beacon must still draw when only the ground is in view.
-        return machine.age() < WarSpec.LANDED || super.shouldRender(machine, frustum, x, y, z);
+        return machine.age() < WarSpec.LANDED || machine.deathTime >= WarSpec.DEATH_BOOM || super.shouldRender(machine, frustum, x, y, z);
     }
 
     @Override
@@ -93,6 +99,12 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
         float body = Mth.rotLerp(partial, machine.yBodyRotO, machine.yBodyRot);
         WarRig.Pose p = pose(machine, partial);
         int overlay = LivingEntityRenderer.getOverlayCoords(machine, 0F);
+
+        if (machine.deathTime > 0) {
+            dying(machine, p, body, partial, pose, buffers, camera, light);
+            super.render(machine, entityYaw, partial, pose, buffers, light);
+            return;
+        }
 
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees(-body - p.turn));
@@ -289,6 +301,105 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
             Effects.sprite(pose, buffers, camera, m[0], m[1], m[2] + 4F, 46F * left, time * 29F, 0, 2, (int) (255 * left));
             glow(pose, buffers, camera, m[0], m[1], m[2] + 4F, 60F * left);
             shockwave(pose, buffers, m[0] / 16F, m[1] / 16F, (m[2] + 6F) / 16F, 0.3F + since * 0.3F, left, true, 170, 220, 255);
+        }
+    }
+
+    /** Charring and burning, then blown to pieces. */
+    private static void dying(WarMachine machine, WarRig.Pose p, float body, float partial, PoseStack pose,
+                              MultiBufferSource buffers, Quaternionf camera, int light) {
+        float t = machine.deathTime + partial, since = t - WarSpec.DEATH_BOOM;
+        pose.pushPose();
+        pose.mulPose(Axis.YP.rotationDegrees(-body));
+        if (since < 24) {
+            float charred = WarRig.ramp(t, 6, 14);
+            int red = (int) (255 - 85 * charred), rest = (int) (255 - 135 * charred);
+            VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE));
+            int n = 0;
+            for (WarRig.Placed placed : WarRig.build(p)) {
+                float[] m = placed.m();
+                if (since > 0) { // every part flies off its own way and falls
+                    m = m.clone();
+                    float round = Effects.hash(n * 17 + 3) * Mth.TWO_PI, out2 = 2F + Effects.hash(n * 29) * 5F;
+                    m[3] += Mth.cos(round) * out2 * since;
+                    m[7] = Math.max(4F, m[7] + (3F + Effects.hash(n * 41) * 8F) * since - 0.55F * since * since);
+                    m[11] += Mth.sin(round) * out2 * since;
+                }
+                part(placed.part(), m, pose.last(), out, light, OverlayTexture.NO_OVERLAY, red, rest);
+                n++;
+            }
+        }
+        if (since < 0) {
+            burst(pose, buffers, camera, 0, 70F, 20F, t, 110F);
+            float[] shoulder = WarRig.apply(WarRig.rail(p, 0), 0, 0, 0);
+            burst(pose, buffers, camera, shoulder[0] - 8F, shoulder[1], shoulder[2] + 8F, t - WarSpec.DEATH_SHOULDER, 62F);
+            float[] arm = WarRig.apply(WarRig.forearm(p, 1), 0, -10F, 0);
+            burst(pose, buffers, camera, arm[0], arm[1], arm[2], t - WarSpec.DEATH_ARM, 66F);
+            burst(pose, buffers, camera, arm[0] + 6F, arm[1] + 24F, arm[2], t - WarSpec.DEATH_LAST, 80F);
+            burning(p, 1, t - WarSpec.FIRE_LEFT, t, pose, buffers, camera);
+            burning(p, 0, t - WarSpec.FIRE_RIGHT, t, pose, buffers, camera);
+        } else {
+            blast(since, pose, buffers, camera);
+        }
+        pose.popPose();
+    }
+
+    /** A quick fireball: a hot flash, then rolling flames that swell and thin out. */
+    private static void burst(PoseStack pose, MultiBufferSource buffers, Quaternionf camera, float x, float y, float z,
+                              float since, float size) {
+        if (since < 0 || since >= 12) return;
+        float left = 1F - since / 12F;
+        for (int i = 0; i < 9; i++) {
+            float round = Effects.hash(i * 5 + 1) * Mth.TWO_PI, far = size * 0.04F * since * Effects.hash(i * 9 + 2);
+            Effects.sprite(pose, buffers, camera, x + Mth.cos(round) * far, y + Mth.sin(round) * far + since,
+                    z + Effects.hash(i * 3) * 8F, size * (0.3F + 0.4F * Effects.hash(i * 7)) * (0.7F + since / 12F),
+                    i * 40F + since * 6F, Math.min(7, (int) (since * 0.6F) + i % 3), 0, (int) (255 * left));
+        }
+        Effects.sprite(pose, buffers, camera, x, y, z + 6F, size * 1.5F, 0, 4, 2, (int) (230 * left * left));
+    }
+
+    /** The fire that takes hold on a rail gun's mount. */
+    private static void burning(WarRig.Pose p, int side, float since, float t, PoseStack pose,
+                                MultiBufferSource buffers, Quaternionf camera) {
+        if (since < 0) return;
+        float grown = WarRig.ramp(since, 0, 24);
+        float[] m = WarRig.apply(WarRig.rail(p, side), 0, 0, 14F);
+        for (int i = 0; i < 9; i++) {
+            float up = Mth.frac(t / 11F + i / 9F), sway = (Effects.hash(i * 13 + side) - 0.5F) * 12F;
+            Effects.sprite(pose, buffers, camera, m[0] + sway * (1F - up), m[1] + up * 30F * grown, m[2] + 5F,
+                    (26F - 18F * up) * grown + 3F, i * 47F + t * 5F, (int) (up * 6F), 0, (int) (255 * (1F - up * 0.7F)));
+        }
+        float beat = 1F + 0.12F * Mth.sin(t * 1.9F + side);
+        Effects.sprite(pose, buffers, camera, m[0], m[1] + 4F, m[2] + 8F, 46F * grown * beat, 0, 4, 2, (int) (210 * grown));
+    }
+
+    /** The end: a white-out, a ball of fire several times its size, rings along the ground and flying sparks. */
+    private static void blast(float since, PoseStack pose, MultiBufferSource buffers, Quaternionf camera) {
+        if (since < 10) {
+            float left = 1F - since / 10F;
+            Effects.sprite(pose, buffers, camera, 0, 56F, 0, 220F + since * 45F, 0, 4, 2, (int) (255 * left));
+            Effects.sprite(pose, buffers, camera, 0, 56F, 4F, 150F + since * 30F, since * 12F, 0, 2, (int) (255 * left));
+            for (int i = 0; i < 60; i++) {
+                float round = Effects.hash(i * 7) * Mth.TWO_PI, rise = Effects.hash(i * 11) * 2F - 0.5F;
+                float far = 20F + since * (8F + Effects.hash(i * 13) * 14F);
+                streak(pose, buffers, Mth.cos(round) * far, 62F + rise * far * 0.8F, Mth.sin(round) * far, 1.35F,
+                        (int) (255 * left));
+            }
+        }
+        if (since < 30) {
+            float left = 1F - since / 30F, spread = 1F - (float) Math.exp(-since / 7F);
+            for (int i = 0; i < 46; i++) {
+                float round = Effects.hash(i * 19 + 4) * Mth.TWO_PI, rise = Effects.hash(i * 23 + 1);
+                float far = (20F + 90F * Effects.hash(i * 31)) * spread;
+                Effects.sprite(pose, buffers, camera, Mth.cos(round) * far,
+                        24F + rise * 130F * spread + since * 0.8F, Mth.sin(round) * far,
+                        (34F + 42F * Effects.hash(i * 37)) * (0.5F + spread), i * 33F + since * 4F,
+                        Math.min(7, (int) (since / 4F) + i % 2), 0, (int) (255 * left));
+            }
+            shockwave(pose, buffers, 0, 0.15F, 0, 1F + since * 0.75F, left, false, 255, 190, 90);
+            shockwave(pose, buffers, 0, 0.35F, 0, 0.6F + since * 0.5F, left, false, 255, 250, 225);
+            if (since < 14) {
+                shockwave(pose, buffers, 0, 3.5F, 0, 1F + since * 0.6F, 1F - since / 14F, true, 255, 235, 200);
+            }
         }
     }
 

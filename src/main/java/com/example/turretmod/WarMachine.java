@@ -748,7 +748,21 @@ public class WarMachine extends PathfinderMob {
     @Override
     public void die(DamageSource source) {
         super.die(source);
-        playSound(TurretMod.ROCKET_EXPLODE.get(), 4F, 0.5F);
+        if (level().isClientSide) return;
+        finish();
+        getNavigation().stop();
+        level().playSound(null, getX(), getY() + 4, getZ(), TurretMod.WAR_DEATH.get(), SoundSource.BLOCKS, 6F, 1F);
+    }
+
+    /** Takes its time: the body stays through the whole death, explodes, and is cleared once the blast is over. */
+    @Override
+    protected void tickDeath() {
+        deathTime++;
+        if (level().isClientSide) return;
+        if (deathTime == WarSpec.DEATH_BOOM) {
+            level().playSound(null, getX(), getY() + 3, getZ(), TurretMod.WAR_DEATH_BOOM.get(), SoundSource.BLOCKS, 8F, 1F);
+        }
+        if (deathTime >= WarSpec.DEATH_GONE && !isRemoved()) remove(Entity.RemovalReason.KILLED);
     }
 
     @Override
@@ -766,7 +780,7 @@ public class WarMachine extends PathfinderMob {
     protected SoundEvent getHurtSound(DamageSource source) { return SoundEvents.IRON_GOLEM_HURT; }
 
     @Override
-    protected SoundEvent getDeathSound() { return SoundEvents.IRON_GOLEM_DEATH; }
+    protected SoundEvent getDeathSound() { return null; } // die() has its own
 
     @Override
     public AABB getBoundingBoxForCulling() {

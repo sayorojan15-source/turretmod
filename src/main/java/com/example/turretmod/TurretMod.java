@@ -192,6 +192,8 @@ public class TurretMod {
     public static final DeferredHolder<SoundEvent, SoundEvent> WAR_STEP = sound("war_step");
     public static final DeferredHolder<SoundEvent, SoundEvent> WAR_PUNCH = sound("war_punch");
     public static final DeferredHolder<SoundEvent, SoundEvent> WAR_SHIELD = sound("war_shield_twerk");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WAR_DEATH = sound("war_death");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WAR_DEATH_BOOM = sound("war_death_boom");
     public static final DeferredHolder<SoundEvent, SoundEvent> WAR_FLAME = sound("war_flame");
     public static final DeferredHolder<SoundEvent, SoundEvent> WAR_RAIL_CHARGE = sound("war_rail_charge");
     public static final DeferredHolder<SoundEvent, SoundEvent> WAR_RAIL_FIRE = sound("war_rail_fire");

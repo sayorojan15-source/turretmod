@@ -68,7 +68,8 @@ final class WarAudio {
 
         @Override
         public void tick() {
-            if (machine.isRemoved() || !machine.isAlive()) level -= 0.04F; // fades out rather than cuts
+            if (machine.deathTime > 0) level -= 0.34F;
+            else if (machine.isRemoved() || !machine.isAlive()) level -= 0.04F; // fades out rather than cuts
             if (level <= 0F) {
                 stop();
                 return;

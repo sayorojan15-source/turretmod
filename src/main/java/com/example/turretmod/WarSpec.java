@@ -45,6 +45,10 @@ public final class WarSpec {
     public static final float PLASMA_DAMAGE = 450F, PLASMA_RANGE = 48F, PLASMA_WIDTH = 1.4F;
     public static final int PLASMA_FIRE = 45, PLASMA_TICKS = 100, PLASMA_EVERY = 5;
 
+    // Death: hit, staggering, down and burning, then it goes up
+    public static final int DEATH_SHOULDER = 22, DEATH_ARM = 92, DEATH_LAST = 120, DEATH_BOOM = 126, DEATH_GONE = 160;
+    public static final int FIRE_LEFT = 36, FIRE_RIGHT = 68;
+
     // movement and self-preservation
     public static final double SPEED = 0.28, BACK_SPEED = 0.15;
     public static final float SPACE = 6F, LOW_HEALTH = 0.35F;
