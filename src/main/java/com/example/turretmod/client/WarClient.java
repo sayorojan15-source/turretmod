@@ -96,6 +96,7 @@ public final class WarClient {
         machine.heardAction = action;
         machine.heardAge = t;
         if (action == WarSpec.SHIELD) {
+            if (passed(before, t, 0)) sound(TurretMod.WAR_SHIELD.get(), machine.position().add(0, 4, 0), 5F, 1F);
             for (int thump : WarSpec.THUMPS) {
                 if (!passed(before, t, thump)) continue;
                 ArtilleryShake.add(machine.position(), 3F, 24, 8);
@@ -150,6 +151,14 @@ public final class WarClient {
     private static void death(Level level, WarMachine machine) {
         int t = machine.deathTime;
         Vec3 at = machine.position();
+        if (!machine.heardDeath) { // one recording for the whole death, started with the animation
+            machine.heardDeath = true;
+            if (t < 10) sound(TurretMod.WAR_DEATH.get(), at.add(0, 4, 0), 8F, 1F);
+        }
+        if (t == WarSpec.DEATH_LEFT || t == WarSpec.DEATH_LEFT_2) {
+            ArtilleryShake.add(at, 2.5F, 40, 10);
+            sparks(level, at.add(0, 4, 0), 24, 0.45);
+        }
         if (t <= 2) Minecraft.getInstance().getSoundManager().stop(TurretMod.WAR_SHIELD.getId(), SoundSource.BLOCKS);
         if (t == 1 || t == WarSpec.DEATH_SHOULDER || t == WarSpec.DEATH_ARM || t == WarSpec.DEATH_LAST) {
             ArtilleryShake.add(at, t == 1 ? 5F : 3F, 40, 12);

@@ -39,15 +39,16 @@ public final class WarSpec {
     public static final float SHIELD_HEAL = 200F;
     public static final int[] THUMPS = {12, 20, 27};
     public static final int SLAM = 49, TWERK_FROM = 58, TWERK_TO = 92;
-    public static final float TWERK_BEAT = 6.7F;
+    public static final float TWERK_BEAT = 7.2F, TWERK_FIRST = 62F;
 
     // Plasma Overcharge: a charge, then twin beams for five seconds
     public static final float PLASMA_DAMAGE = 450F, PLASMA_RANGE = 48F, PLASMA_WIDTH = 1.4F;
     public static final int PLASMA_FIRE = 45, PLASMA_TICKS = 100, PLASMA_EVERY = 5;
 
     // Death: hit, staggering, down and burning, then it goes up
-    public static final int DEATH_SHOULDER = 22, DEATH_ARM = 92, DEATH_LAST = 120, DEATH_BOOM = 126, DEATH_GONE = 160;
-    public static final int FIRE_LEFT = 36, FIRE_RIGHT = 68;
+    public static final int DEATH_LEFT = 16, DEATH_SHOULDER = 22, DEATH_LEFT_2 = 48, DEATH_ARM = 93,
+            DEATH_LAST = 123, DEATH_BOOM = 128, DEATH_GONE = 162;
+    public static final int FIRE_LEFT = 35, FIRE_RIGHT = 62;
 
     // movement and self-preservation
     public static final double SPEED = 0.28, BACK_SPEED = 0.15;

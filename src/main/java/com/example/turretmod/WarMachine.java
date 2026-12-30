@@ -81,6 +81,7 @@ public class WarMachine extends PathfinderMob {
     public boolean sawFall, sawImpact, saidCoords, saidIntro, saidOnline;
     public int voiceUntil, lastStep, heardAction, heardAge;
     private static final byte SPOKE = 101, DANCING = 102;
+    public boolean heardDeath; // client: the death recording has been started
     private int clientAge = -1, actionClock, seenAction, seenStarted = Integer.MIN_VALUE;
 
     public WarMachine(EntityType<? extends WarMachine> type, Level level) {
@@ -162,6 +163,8 @@ public class WarMachine extends PathfinderMob {
             seenStarted = entityData.get(STARTED);
             seenAction = action();
             actionClock = Math.max(0, (int) level().getGameTime() - seenStarted);
+            // Its recording starts when this client learns of it, so the dance starts there too.
+            if (seenAction == WarSpec.SHIELD && actionClock < 20) actionClock = 0;
         }
     }
 
@@ -397,7 +400,6 @@ public class WarMachine extends PathfinderMob {
         held = 0;
         if (target != null) aimAt(target);
         if (action == WarSpec.SHIELD) {
-            level.playSound(null, getX(), getY() + 4, getZ(), TurretMod.WAR_SHIELD.get(), SoundSource.BLOCKS, 5F, 1F);
             level.broadcastEntityEvent(this, DANCING); // the theme makes room for it
             spoke[WarSpec.VO_LINES] = level.getGameTime() + 60; // and no line talks over it
         }
@@ -751,7 +753,6 @@ public class WarMachine extends PathfinderMob {
         if (level().isClientSide) return;
         finish();
         getNavigation().stop();
-        level().playSound(null, getX(), getY() + 4, getZ(), TurretMod.WAR_DEATH.get(), SoundSource.BLOCKS, 6F, 1F);
     }
 
     /** Takes its time: the body stays through the whole death, explodes, and is cleared once the blast is over. */
@@ -759,9 +760,6 @@ public class WarMachine extends PathfinderMob {
     protected void tickDeath() {
         deathTime++;
         if (level().isClientSide) return;
-        if (deathTime == WarSpec.DEATH_BOOM) {
-            level().playSound(null, getX(), getY() + 3, getZ(), TurretMod.WAR_DEATH_BOOM.get(), SoundSource.BLOCKS, 8F, 1F);
-        }
         if (deathTime >= WarSpec.DEATH_GONE && !isRemoved()) remove(Entity.RemovalReason.KILLED);
     }
 

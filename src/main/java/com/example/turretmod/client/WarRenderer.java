@@ -58,13 +58,7 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
     }
 
     static void part(String name, float[] m, PoseStack.Pose last, VertexConsumer out, int light, int overlay) {
-        part(name, m, last, out, light, overlay, 255);
-    }
-
-    /** cool below 255 drains the green and blue out, so the part looks red hot. */
-    private static void part(String name, float[] m, PoseStack.Pose last, VertexConsumer out, int light, int overlay,
-                             int cool) {
-        part(name, m, last, out, light, overlay, 255, cool);
+        part(name, m, last, out, light, overlay, 255, 255);
     }
 
     private static void part(String name, float[] m, PoseStack.Pose last, VertexConsumer out, int light, int overlay,
@@ -111,13 +105,8 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
         VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE));
         int action = machine.action();
         float t = machine.actionAge(partial);
-        int cool = 255;
-        if (action == WarSpec.PLASMA && machine.deathTime == 0) { // glows red as it overloads
-            float hot = WarRig.ramp(t, 8, 30) * (1F - WarRig.ramp(t, WarSpec.duration(action) - 16, WarSpec.duration(action)));
-            cool = (int) (255 - hot * (85F + 25F * Mth.sin(t * 0.5F)));
-        }
         for (WarRig.Placed placed : WarRig.build(p)) {
-            part(placed.part(), placed.m(), pose.last(), out, light, overlay, cool);
+            part(placed.part(), placed.m(), pose.last(), out, light, overlay);
         }
 
         if (machine.deathTime == 0) {
@@ -335,6 +324,8 @@ public class WarRenderer extends EntityRenderer<WarMachine> {
             float[] arm = WarRig.apply(WarRig.forearm(p, 1), 0, -10F, 0);
             burst(pose, buffers, camera, arm[0], arm[1], arm[2], t - WarSpec.DEATH_ARM, 66F);
             burst(pose, buffers, camera, arm[0] + 6F, arm[1] + 24F, arm[2], t - WarSpec.DEATH_LAST, 80F);
+            burst(pose, buffers, camera, arm[0] + 4F, arm[1] + 26F, arm[2], t - WarSpec.DEATH_LEFT, 64F);
+            burst(pose, buffers, camera, arm[0], arm[1] + 30F, arm[2], t - WarSpec.DEATH_LEFT_2, 60F);
             burning(p, 1, t - WarSpec.FIRE_LEFT, t, pose, buffers, camera);
             burning(p, 0, t - WarSpec.FIRE_RIGHT, t, pose, buffers, camera);
         } else {

@@ -672,15 +672,6 @@
    }
   ]
  },
- "war_death_boom": {
-  "subtitle": "subtitles.turretmod.war_death_boom",
-  "sounds": [
-   {
-    "name": "turretmod:war_death_boom",
-    "attenuation_distance": 32
-   }
-  ]
- },
  "war_rail_charge": {
   "subtitle": "subtitles.turretmod.war_rail_charge",
   "sounds": [
