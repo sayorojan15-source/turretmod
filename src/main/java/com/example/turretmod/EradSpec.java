@@ -40,14 +40,14 @@ public final class EradSpec {
 
     /**
      * Where a blown-off panel is, in the pod's own pixels: x, y, z, pitch, yaw. Panel 0 is the door on the front,
-     * panel 1 the cover on its right rear face. Each tumbles once and comes down flat.
+     * panel 1 the cover over its right flank. Each tumbles once and comes down flat.
      */
     public static float[] panel(int which, float age) {
         float u = (age - FALL - SETTLE - which * 2) / (OPEN - which * 2);
         u = u < 0 ? 0 : u > 1 ? 1 : u;
-        float azimuth = which == 0 ? 0F : -120F;
+        float azimuth = which == 0 ? 0F : -90F; // the cover sits on the flank pod
         float out = 1 - (1 - u) * (1 - u);
-        float radius = 21F + out * (which == 0 ? 50F : 38F);
+        float radius = which == 0 ? 21F + out * 50F : 31F + out * 30F;
         float aside = which == 0 ? -15F * out : 0F;
         double a = Math.toRadians(azimuth);
         float from = which == 0 ? 26F : 27F;

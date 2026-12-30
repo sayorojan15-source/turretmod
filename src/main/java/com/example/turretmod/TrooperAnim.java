@@ -182,12 +182,12 @@ public final class TrooperAnim {
         // The blaster: held low at its right hip in both hands, kicking back when it fires.
         float bounce = sin(in.phase * 2F) * 0.45F * stride + breath * 0.2F;
         float drop = ease((in.death - 3F) / 9F); // dying, it rolls over onto its flat side
-        Rig gun = new Rig().move(mix(in.aim, -5.8F, -5.0F), hip + mix(in.aim, 0.4F, 2.4F) + bounce,
-                        mix(in.aim, 7.4F, 8.2F) - kick * 2.6F)
-                .ry(mix(drop, mix(in.aim, mix(stride, 40F, 18F), 3F), 25F)) // across the body until it takes aim
+        Rig gun = new Rig().move(mix(in.aim, -7.4F, -6.4F), hip + mix(in.aim, -0.4F, 1.6F) + bounce,
+                        mix(in.aim, 8.4F, 9.2F) - kick * 2.6F)
+                .ry(mix(drop, mix(in.aim, mix(stride, 30F, 16F), 3F), 25F)) // across the body until it takes aim
                 .rx(mix(drop, mix(in.aim, 7F, in.headPitch) - kick * 11F, 0F))
                 .rz(mix(drop, mix(in.aim, -10F, -4F), -90F));
-        float[] right = gun.at(-0.6F, 0.2F, -2.0F), left = gun.at(1.6F, -3.1F, 4.0F);
+        float[] right = gun.at(-0.5F, -7F, 0F), left = gun.at(1F, 10F, 1F); // pistol grip and carry handle
         if (in.death > 0F) { // the hands come away from the blaster and fall open at its sides
             float[] openRight = body.at(-12F, 1F, -2.5F), openLeft = body.at(11.5F, 4F, -2.5F);
             for (int k = 0; k < 3; k++) {
