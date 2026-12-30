@@ -181,10 +181,13 @@ public final class TrooperAnim {
 
         // The blaster: held low at its right hip in both hands, kicking back when it fires.
         float bounce = sin(in.phase * 2F) * 0.45F * stride + breath * 0.2F;
+        float drop = ease((in.death - 3F) / 9F); // dying, it rolls over onto its flat side
         Rig gun = new Rig().move(mix(in.aim, -5.8F, -5.0F), hip + mix(in.aim, 0.4F, 2.4F) + bounce,
                         mix(in.aim, 7.4F, 8.2F) - kick * 2.6F)
-                .ry(mix(in.aim, 10F, 3F)).rx(mix(in.aim, 7F, in.headPitch) - kick * 11F).rz(mix(in.aim, -10F, -4F));
-        float[] right = gun.at(0, -2.0F, -0.2F), left = gun.at(1.6F, -2.0F, 6.0F);
+                .ry(mix(drop, mix(in.aim, mix(stride, 40F, 18F), 3F), 25F)) // across the body until it takes aim
+                .rx(mix(drop, mix(in.aim, 7F, in.headPitch) - kick * 11F, 0F))
+                .rz(mix(drop, mix(in.aim, -10F, -4F), -90F));
+        float[] right = gun.at(-0.6F, 0.2F, -2.0F), left = gun.at(1.6F, -3.1F, 4.0F);
         if (in.death > 0F) { // the hands come away from the blaster and fall open at its sides
             float[] openRight = body.at(-12F, 1F, -2.5F), openLeft = body.at(11.5F, 4F, -2.5F);
             for (int k = 0; k < 3; k++) {
@@ -234,11 +237,10 @@ public final class TrooperAnim {
         for (int i = 0; i < bones.size(); i++) {
             Bone bone = bones.get(i);
             if (bone.part.equals("gun")) {
-                float[] r = mul(rot(2, -88F * drop), bone.r);
-                float ground = -lowest("gun", mul(rot(2, -88F), bone.r));
-                float[] p = {bone.p[0] - 7F * drop, Math.max(mix(drop * drop, bone.p[1], ground), -lowest("gun", r)),
+                float ground = -lowest("gun", bone.r);
+                float[] p = {bone.p[0] - 7F * drop, Math.max(mix(drop * drop, bone.p[1], ground), ground),
                         bone.p[2] - 6F * drop};
-                bones.set(i, new Bone(bone.part, r, p));
+                bones.set(i, new Bone(bone.part, bone.r, p));
             } else {
                 bones.set(i, new Bone(bone.part, bone.r, new float[]{bone.p[0], bone.p[1] - lowest, bone.p[2]}));
             }

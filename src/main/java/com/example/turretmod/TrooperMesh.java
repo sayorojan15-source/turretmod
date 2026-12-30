@@ -17,7 +17,7 @@ public final class TrooperMesh {
     public static final float THIGH = 7F, SHIN = 7F, NECK = 12.6F, SHOULDER_X = 7.8F, SHOULDER_Y = 9.4F;
     public static final float UPPER = 5.8F, LOWER = 7.2F, ANKLE = 2.4F;
     /** Where the bolts leave the gun, in its own pixels. */
-    public static final float MUZZLE_Y = -3.5F, MUZZLE_Z = 18.8F;
+    public static final float MUZZLE_Y = -4.2F, MUZZLE_Z = 13.2F;
 
     public record Quad(float[] p, float[] uv, float nx, float ny, float nz, boolean glow) {}
 
@@ -122,14 +122,6 @@ public final class TrooperMesh {
         head();
         arms();
         gun();
-        grow("gun", 1.02F);
-    }
-
-    /** Makes a whole part bigger about its own origin. */
-    private static void grow(String name, float by) {
-        for (Quad q : PARTS.get(name)) {
-            for (int i = 0; i < q.p().length; i++) q.p()[i] *= by;
-        }
     }
 
     private static void legs() {
@@ -263,30 +255,72 @@ public final class TrooperMesh {
         }
     }
 
+    /**
+     * The blaster, traced off the reference picture: a thin gold frame open like a C, black stepped teeth inside
+     * its gap, a black receiver and drum at the back and a red lensed barrel slung under the lower prong.
+     * The numbers are points on that picture.
+     */
     private static void gun() {
         begin("gun"); // origin at the trigger hand
-        box(BLACK, -1.7, -0.8, -3, 1.7, 3.6, 4);
-        box(DARK, -1.9, 2, -2, 1.9, 2.8, 3);
-        box(BLACK, -0.8, -3.4, -1, 0.8, -0.6, 1); // grip
-        box(BLACK, 0.2, -2.8, 3.8, 2, -1.4, 5.8); // fore grip
-        rod(BLACK, 2.3, 0, 0.2, -1.5, 0, -2.6, -8.5); // the fat canister slung under the back
-        rod(PALE, 2.45, 0, -0.1, -2.6, 0, -0.45, -3.7);
-        rod(DARK, 1.8, 0, -2.6, -8.5, 0, -2.9, -9.4);
-        // the yellow fork: a shared root and two long jaws
-        profile(PALE, 2.3, 3, -2.4, 8.6, -2.4, 9.4, 5, 4.6, 5);
-        profile(PALE, 2.2, 8.6, 2.6, 16.4, 2.6, 17.6, 5, 9.4, 5); // upper jaw
-        profile(PALE, 2.1, 16.4, 2.6, 19.8, 1.4, 20.6, 3.2, 17.6, 5);
-        profile(BLACK, 1.7, 9, 1.6, 13, 1.6, 13, 2.7, 9, 2.7); // the stepped dark inner edge
-        profile(BLACK, 1.7, 13, 1, 18.6, 1, 18, 2.7, 13, 2.7);
-        profile(PALE, 2.2, 8, -2.4, 15.8, -2.4, 16.6, 0.2, 8.6, 0.2); // lower jaw
-        box(BLACK, -1.5, 0.2, 8.6, 1.5, 0.8, 14.5);
-        for (double[] rivet : new double[][]{{5.4, 0.6}, {6, -1.4}, {14.6, -1.2}, {16, 3.8}}) {
-            box(BLACK, -2.45, rivet[1] - 0.45, rivet[0] - 0.45, 2.45, rivet[1] + 0.45, rivet[0] + 0.45);
+        // upper prong and its angled nose
+        traced(PALE, 1.1, 490, 232, 700, 260, 700, 425, 476, 388);
+        traced(PALE, 1.1, 700, 260, 900, 286, 900, 395, 700, 425);
+        traced(PALE, 1.1, 900, 286, 945, 292, 965, 362, 900, 395);
+        traced(PALE, 1.1, 945, 292, 1055, 420, 965, 362, 965, 362);
+        // the spine joining the two
+        traced(PALE, 1.1, 376, 322, 490, 232, 480, 440, 300, 505);
+        // lower prong, stepped along its underside, square at the end
+        traced(PALE, 1.1, 300, 505, 480, 440, 470, 600, 310, 555);
+        traced(PALE, 1.1, 480, 440, 610, 492, 590, 620, 470, 600);
+        traced(PALE, 1.1, 610, 492, 830, 546, 830, 662, 590, 620);
+        traced(PALE, 1.1, 392, 540, 500, 590, 492, 646, 396, 636); // the little block under it
+        // the black teeth lining the top of the gap, which stays open
+        traced(BLACK, 0.8, 478, 386, 700, 423, 700, 455, 520, 428);
+        traced(BLACK, 0.8, 700, 423, 762, 390, 830, 488, 700, 455);
+        traced(BLACK, 0.8, 762, 390, 900, 393, 900, 452, 830, 488);
+        traced(BLACK, 0.8, 900, 393, 965, 360, 992, 472, 900, 452);
+        traced(BLACK, 0.8, 965, 360, 1052, 418, 992, 472, 992, 472);
+        // receiver, stepped, behind the gold
+        traced(BLACK, 1.45, 300, 265, 462, 225, 440, 320, 280, 370);
+        traced(BLACK, 1.45, 225, 330, 385, 315, 345, 470, 200, 420);
+        traced(BLACK, 1.45, 240, 415, 345, 440, 330, 540, 250, 520);
+        traced(DARK, 1.6, 300, 300, 380, 300, 372, 345, 292, 345);
+        // the fat drum hanging off the back
+        tube(BLACK, 1.75, 345, 500, 90, 650);
+        tube(DARK, 1.9, 250, 556, 215, 576);
+        tube(DARK, 1.5, 90, 650, 68, 663);
+        // front barrel under the lower prong, on its bracket, with the red lens
+        traced(BLACK, 0.8, 832, 585, 916, 600, 916, 700, 832, 672);
+        tube(BLACK, 0.75, 635, 668, 730, 690);
+        tube(BLACK, 0.95, 720, 688, 885, 728);
+        tube(RED, 0.8, 885, 728, 912, 735);
+        // the screws, and the little red light by the grip
+        for (int[] screw : new int[][]{{885, 385}, {447, 437}, {462, 575}, {795, 565}}) {
+            traced(BLACK, 1.22, screw[0] - 13, screw[1] - 13, screw[0] + 13, screw[1] - 13, screw[0] + 13,
+                    screw[1] + 13, screw[0] - 13, screw[1] + 13);
         }
-        rod(BLACK, 1.1, 0, -3.4, 7, 0, -3.4, 17.6); // the under barrel with its red lens
-        rod(DARK, 1.35, 0, -3.4, 12, 0, -3.4, 13.4);
-        box(BLACK, -0.6, -3, 9, 0.6, -2.2, 14);
-        rod(RED, 0.85, 0, -3.4, 17.6, 0, -3.4, 18.4);
-        box(RED, -2.4, 0.2, -0.4, 2.4, 0.9, 0.3);
+        traced(RED, 1.65, 318, 405, 340, 405, 340, 427, 318, 427);
+    }
+
+    /** A point of the reference picture as height and forward distance, with the picture's downward tilt taken out. */
+    private static double[] spot(double px, double py) {
+        double z = (px - 340) * 0.022, y = (470 - py) * 0.022, c = Math.cos(0.13), s = Math.sin(0.13);
+        return new double[]{z * s + y * c, z * c - y * s};
+    }
+
+    /** A flat plate of this half thickness with the outline of four points on the picture. */
+    private static void traced(int mat, double half, double... points) {
+        float[][] left = new float[4][], right = new float[4][];
+        for (int i = 0; i < 4; i++) {
+            double[] at = spot(points[i * 2], points[i * 2 + 1]);
+            left[i] = v(-half, at[0], at[1]);
+            right[i] = v(half, at[0], at[1]);
+        }
+        solid(mat, new float[][]{left[0], right[0], right[1], left[1], left[3], right[3], right[2], left[2]});
+    }
+
+    private static void tube(int mat, double radius, double x0, double y0, double x1, double y1) {
+        double[] a = spot(x0, y0), b = spot(x1, y1);
+        rod(mat, radius, 0, a[0], a[1], 0, b[0], b[1]);
     }
 }
