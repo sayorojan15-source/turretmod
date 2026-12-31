@@ -5,21 +5,17 @@ import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializer;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
-import net.minecraft.world.BossEvent;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.Entity;
@@ -27,6 +23,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
@@ -54,7 +51,8 @@ import java.util.function.Consumer;
  * Alpha Predator, the boss SOS ALPHA calls in. The server runs one ability at a time and applies its damage;
  * each client animates it from the synced ability and the tick it began.
  *
- * It is always on the players' side: it fights hostile mobs and never hurts a player, their units or turrets.
+ * Called normally it is on the players' side: it fights hostile mobs and never hurts a player, their units or
+ * turrets. Called while sneaking it is an enemy, and fights players, their units and turrets instead.
  */
 public class AlphaPredator extends PathfinderMob {
     private static final EntityDataAccessor<Integer> SPAWNED = id(EntityDataSerializers.INT);
@@ -74,10 +72,9 @@ public class AlphaPredator extends PathfinderMob {
     public static final ResourceKey<DamageType> ATTACK = damage("alpha"), NUKE_DAMAGE = damage("alpha_nuke");
 
     private final int[] cooldowns = new int[AlphaSpec.COUNT];
-    private final ServerBossEvent bar = new ServerBossEvent(Component.translatable("entity.turretmod.alpha_predator"),
-            BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.NOTCHED_10);
     private final Set<Integer> swept = new HashSet<>();
-    private LivingEntity target;
+    private LivingEntity target, grudge;
+    private boolean enemy; // only the server needs to know
     private Vec3 leapFrom, leapTo;
     private double leapHeight;
     /** The marks of the rocket volley in the air. */
@@ -106,7 +103,6 @@ public class AlphaPredator extends PathfinderMob {
         setPathfindingMalus(PathType.WATER, 0F);
         setPathfindingMalus(PathType.LEAVES, 0F);
         setPathfindingMalus(PathType.DANGER_FIRE, 0F);
-        bar.setVisible(false);
         ready = true;
     }
 
@@ -137,7 +133,8 @@ public class AlphaPredator extends PathfinderMob {
     }
 
     /** Starts the warp at a spot on the ground. */
-    public void call(Vec3 ground, float yaw) {
+    public void call(Vec3 ground, float yaw, boolean asEnemy) {
+        enemy = asEnemy;
         entityData.set(SPAWNED, (int) level().getGameTime());
         moveTo(ground.x, ground.y, ground.z, yaw, 0F);
         yBodyRot = yHeadRot = yaw;
@@ -155,6 +152,7 @@ public class AlphaPredator extends PathfinderMob {
 
     public boolean warping() { return age() < AlphaSpec.APPEAR; }
     public boolean arriving() { return age() < AlphaSpec.READY; }
+    public boolean enemy() { return enemy; }
     public int action() { return entityData.get(ACTION); }
     public Vector3f aim() { return entityData.get(AIM); }
     public boolean crushed() { return entityData.get(CRUSHED); }
@@ -194,8 +192,6 @@ public class AlphaPredator extends PathfinderMob {
             clientTick.accept(this);
             return;
         }
-        bar.setProgress(Mth.clamp(getHealth() / getMaxHealth(), 0F, 1F));
-        bar.setVisible(!warping());
     }
 
     // ---------------- thinking ----------------
@@ -223,7 +219,7 @@ public class AlphaPredator extends PathfinderMob {
         if (gap > 0) gap--;
         if (ignoredFor > 0 && --ignoredFor == 0) ignored = null;
         if (target != null && !valid(target)) target = null;
-        if (tickCount % 20 == 0) drawAggro(level);
+        if (tickCount % 20 == 0 && !enemy) drawAggro(level);
         if (target == null || tickCount % 20 == 0) target = findTarget();
         if (target == null) {
             pending = AlphaSpec.NONE;
@@ -714,10 +710,19 @@ public class AlphaPredator extends PathfinderMob {
 
     // ---------------- who is who ----------------
 
-    /** Hostile mobs, and anything else that has turned on a player or on it. Never a player or their own. */
+    /**
+     * As a friend: hostile mobs, and anything else that has turned on a player or on it, never a player or
+     * their own. As an enemy: players, their units, turrets and golems, and whatever has attacked it.
+     */
     public boolean isEnemy(LivingEntity other) {
         if (other == this || !other.isAlive() || other.isInvulnerable()) return false;
+        if (other instanceof Player player) return enemy && !player.isCreative() && !player.isSpectator();
         if (!(other instanceof Mob mob) || mob instanceof AlphaPredator) return false;
+        if (enemy) {
+            return mob instanceof Soldier || mob instanceof DropTrooper || mob instanceof WarStrider
+                    || mob instanceof BehemothTank || mob instanceof WarMachine || mob instanceof TurretHull
+                    || mob instanceof IronGolem || mob == grudge || mob.getTarget() == this;
+        }
         TargetMode group = TargetMode.of(mob);
         return group == TargetMode.HOSTILE || group == TargetMode.NEUTRAL && mob.getTarget() != null
                 && (mob.getTarget() instanceof Player || mob.getTarget() == this);
@@ -771,10 +776,11 @@ public class AlphaPredator extends PathfinderMob {
         if (source.getEntity() == this) return false;
         boolean force = source.is(DamageTypeTags.BYPASSES_INVULNERABILITY); // the kill command still works
         if (!force && (arriving() && !level().isClientSide || action() == AlphaSpec.CRUSH || crushDue)) return false;
-        if (source.getEntity() instanceof Player player && !player.isCreative()) return false;
+        if (!enemy && source.getEntity() instanceof Player player && !player.isCreative()) return false;
         forced = force;
         boolean taken = super.hurt(source, amount);
         forced = false;
+        if (taken && source.getEntity() instanceof LivingEntity attacker) grudge = attacker;
         return taken;
     }
 
@@ -793,7 +799,6 @@ public class AlphaPredator extends PathfinderMob {
         if (!level().isClientSide && !dead) {
             entityData.set(ACTION, AlphaSpec.NONE);
             setNoGravity(false);
-            bar.setVisible(false);
             level().playSound(null, getX(), getY() + 3, getZ(), TurretMod.ALPHA_DEATH.get(), SoundSource.HOSTILE, 5F, 1F);
         }
         super.die(source);
@@ -840,18 +845,6 @@ public class AlphaPredator extends PathfinderMob {
 
     // ---------------- housekeeping ----------------
 
-    @Override
-    public void startSeenByPlayer(ServerPlayer player) {
-        super.startSeenByPlayer(player);
-        bar.addPlayer(player);
-    }
-
-    @Override
-    public void stopSeenByPlayer(ServerPlayer player) {
-        super.stopSeenByPlayer(player);
-        bar.removePlayer(player);
-    }
-
     // Its death is the recording played in die(); the game's own grunts would talk over it.
     @Override
     protected SoundEvent getDeathSound() { return null; }
@@ -881,6 +874,7 @@ public class AlphaPredator extends PathfinderMob {
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
+        tag.putBoolean("Enemy", enemy);
         tag.putBoolean("Crushed", crushed() && action() != AlphaSpec.CRUSH);
         tag.putInt("Spawned", entityData.get(SPAWNED));
     }
@@ -888,6 +882,7 @@ public class AlphaPredator extends PathfinderMob {
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         // Read before the health is, so a saved Core Crush is not triggered a second time.
+        enemy = tag.getBoolean("Enemy");
         entityData.set(CRUSHED, tag.getBoolean("Crushed"));
         entityData.set(SPAWNED, tag.getInt("Spawned"));
         super.readAdditionalSaveData(tag);

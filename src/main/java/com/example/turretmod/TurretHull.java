@@ -108,7 +108,7 @@ public class TurretHull extends Mob {
         if (level().isClientSide || amount <= 0) return false;
         Entity by = source.getEntity();
         if (by instanceof Soldier || by instanceof DropTrooper || by instanceof WarStrider || by instanceof BehemothTank || by instanceof WarMachine
-                || by instanceof AlphaPredator) return false;
+                || by instanceof AlphaPredator alpha && !alpha.enemy()) return false;
         if (by instanceof Player player && !player.isCreative()) return false;
         if (source.is(DamageTypes.IN_WALL) || source.is(DamageTypes.CRAMMING) || source.is(DamageTypes.DROWN)) return false;
         if (invulnerableTime > 10 && !source.is(DamageTypeTags.BYPASSES_COOLDOWN)) return false;

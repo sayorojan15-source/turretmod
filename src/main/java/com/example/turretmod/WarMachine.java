@@ -1,5 +1,9 @@
 package com.example.turretmod;
 
+import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
@@ -59,6 +63,9 @@ public class WarMachine extends PathfinderMob {
     private static final EntityDataAccessor<Vector3f> AIM = id(EntityDataSerializers.VECTOR3);
     private static final EntityDataAccessor<Boolean> FIRING = id(EntityDataSerializers.BOOLEAN);
     private static final int LEASH = 32;
+    /** The plasma beams' own damage, which armour and enchantments do not stop and witches cannot shrug off. */
+    private static final ResourceKey<DamageType> PLASMA_DAMAGE_TYPE = ResourceKey.create(Registries.DAMAGE_TYPE,
+            ResourceLocation.fromNamespaceAndPath(TurretMod.MODID, "war_plasma"));
 
     private static <T> EntityDataAccessor<T> id(EntityDataSerializer<T> serializer) {
         return SynchedEntityData.defineId(WarMachine.class, serializer);
@@ -69,7 +76,7 @@ public class WarMachine extends PathfinderMob {
     private UUID caller;
     private Mob target;
     private boolean struck, warned;
-    private int shields; // Shield Twerks already danced; rearmed once it is whole again
+    private int shields, dancing; // a bit for each Shield Twerk danced and not yet ready again; the one under way
     private final long[] spoke = new long[WarSpec.VO_LINES + 1];
     private int held;
 
@@ -279,13 +286,14 @@ public class WarMachine extends PathfinderMob {
             if (getHealth() < getMaxHealth() && hurtTime == 0 && around(8F).isEmpty()) heal(WarSpec.REPAIR);
             if (warned && getHealth() > getMaxHealth() * 0.8F) warned = false;
         }
-        if (getHealth() >= getMaxHealth()) shields = 0;
+        shields = WarSpec.shieldRearm(shields, getHealth(), getMaxHealth());
 
         // Comes before everything else, target or none; only the flamethrower is dropped for it.
-        if ((action() == WarSpec.NONE || action() == WarSpec.FLAME)
-                && WarSpec.shieldDue(shields, getHealth(), getMaxHealth())) {
+        int due = WarSpec.shieldDue(shields, getHealth(), getMaxHealth());
+        if (due >= 0 && (action() == WarSpec.NONE || action() == WarSpec.FLAME)) {
             if (action() == WarSpec.FLAME) finish();
-            shields++;
+            dancing = due;
+            shields |= 1 << due;
             begin(level, WarSpec.SHIELD);
         }
 
@@ -622,18 +630,23 @@ public class WarMachine extends PathfinderMob {
         getNavigation().stop();
         if (target == null || !target.isAlive() || !sees(target)) target = findTarget();
         boolean firing = t >= WarSpec.PLASMA_FIRE && t < WarSpec.PLASMA_FIRE + WarSpec.PLASMA_TICKS;
-        // It swings the beams round more slowly than it turns to aim them.
-        if (target != null) turnTowards(yawTo(target.position()), firing ? 4F : 8F);
+        // Comes round quickly enough to keep the beams on something that is moving.
+        if (target != null) turnTowards(yawTo(target.position()), 10F);
         else yHeadRot = yBodyRot = getYRot();
+        // Whatever it has locked on to, once the guns are anywhere near pointing its way.
+        Mob locked = target != null && Math.abs(Mth.wrapDegrees(yawTo(target.position()) - yBodyRot)) <= 50F
+                ? target : null;
 
         Vec3 muzzles = position().add(0, WarRig.RAIL_Y / 16.0, 0);
         Vec3 end = aimPoint();
         if (target != null) {
-            // Along the way the guns point, at the height and distance of the target.
             Vec3 to = target.getBoundingBox().getCenter().subtract(muzzles);
             double flat = Math.hypot(to.x, to.z), reach = Math.min(WarSpec.PLASMA_RANGE, to.length() + 4);
-            Vec3 ahead = Vec3.directionFromRotation(0, yBodyRot);
-            Vec3 way = new Vec3(ahead.x * flat, to.y, ahead.z * flat).normalize();
+            Vec3 way = to.normalize();
+            if (locked == null) { // still swinging round: along the way the guns point
+                Vec3 ahead = Vec3.directionFromRotation(0, yBodyRot);
+                way = new Vec3(ahead.x * flat, to.y, ahead.z * flat).normalize();
+            }
             end = muzzles.add(way.scale(reach));
         }
         Vec3 from = muzzles.add(end.subtract(muzzles).normalize().scale(3));
@@ -643,19 +656,19 @@ public class WarMachine extends PathfinderMob {
         entityData.set(AIM, new Vector3f((float) aim.x, (float) aim.y, (float) aim.z));
 
         if (!firing || (t - WarSpec.PLASMA_FIRE) % WarSpec.PLASMA_EVERY != 0) return;
-        // Everything hostile the beams pass through is burned.
-        Vec3 line = end.subtract(position().add(0, 2, 0)), start = position().add(0, 2, 0);
-        Vec3 beam = end.subtract(muzzles);
-        for (Mob mob : around(WarSpec.PLASMA_RANGE + 4)) {
-            Vec3 middle = mob.getBoundingBox().getCenter();
-            double along = Mth.clamp(middle.subtract(muzzles).dot(beam) / Math.max(1.0E-4, beam.lengthSqr()), 0, 1);
-            double miss = middle.distanceTo(muzzles.add(beam.scale(along)));
-            // Something right under the guns is caught by the glare too.
-            double low = Mth.clamp(middle.subtract(start).dot(line) / Math.max(1.0E-4, line.lengthSqr()), 0, 1);
-            miss = Math.min(miss, middle.distanceTo(start.add(line.scale(low))));
-            if (miss > WarSpec.PLASMA_WIDTH + mob.getBbWidth() / 2) continue;
-            strike(mob, damageSources().indirectMagic(this, this), WarSpec.plasmaPulse()); // all 450 gets through
+        // The locked target always burns, and so does everything else either beam passes through.
+        Vec3 start = position().add(0, 2, 0); // something right under the guns is caught by the glare too
+        DamageSource burn = new DamageSource(level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE)
+                .getHolderOrThrow(PLASMA_DAMAGE_TYPE), this, this);
+        for (Mob mob : level.getEntitiesOfClass(Mob.class, new AABB(muzzles, end).inflate(5), this::isEnemy)) {
+            AABB body = mob.getBoundingBox().inflate(WarSpec.PLASMA_WIDTH);
+            if (mob != locked && !crosses(body, muzzles, end) && !crosses(body, start, end)) continue;
+            strike(mob, burn, WarSpec.plasmaPulse());
         }
+    }
+
+    private static boolean crosses(AABB box, Vec3 from, Vec3 to) {
+        return box.contains(from) || box.contains(to) || box.clip(from, to).isPresent();
     }
 
     // ---------------- shared ----------------
@@ -827,7 +840,7 @@ public class WarMachine extends PathfinderMob {
         tag.putFloat("Ground", ground());
         tag.putBoolean("Struck", struck);
         tag.putBoolean("Warned", warned);
-        tag.putInt("Shields", action() == WarSpec.SHIELD ? shields - 1 : shields); // one cut off by a reload is owed
+        tag.putInt("ShieldsDanced", action() == WarSpec.SHIELD ? shields & ~(1 << dancing) : shields); // one cut off by a reload is owed
         tag.putIntArray("Cooldowns", cooldowns);
         if (home != null) tag.putLong("Home", home.asLong());
         if (caller != null) tag.putUUID("Caller", caller);
@@ -840,7 +853,7 @@ public class WarMachine extends PathfinderMob {
         entityData.set(GROUND, tag.getFloat("Ground"));
         struck = tag.getBoolean("Struck");
         warned = tag.getBoolean("Warned");
-        shields = tag.getInt("Shields");
+        shields = tag.getInt("ShieldsDanced");
         int[] saved = tag.getIntArray("Cooldowns");
         System.arraycopy(saved, 0, cooldowns, 0, Math.min(saved.length, cooldowns.length));
         if (tag.contains("Home")) home = BlockPos.of(tag.getLong("Home"));

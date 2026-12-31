@@ -244,6 +244,8 @@
  "subtitles.turretmod.war_vo_hit": "War Machine X: \"Taking hits, can't hold 'em off\"",
  "item.turretmod.sos_alpha": "SOS ALPHA",
  "item.turretmod.sos_alpha.tip": "Use on open ground: Alpha Predator warps in to fight for you",
+ "item.turretmod.sos_alpha.tip.enemy": "Sneak and use: it comes as your enemy",
+ "death.attack.turretmod.war_plasma": "%1$s was burned away by %2$s",
  "entity.turretmod.alpha_predator": "Alpha Predator",
  "entity.turretmod.alpha_missile": "Alpha Predator Missile",
  "message.turretmod.alpha_aim": "Aim at the ground within 48 blocks",

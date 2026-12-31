@@ -1,6 +1,7 @@
 {
  "replace": false,
  "values": [
-  "turretmod:alpha_nuke"
+  "turretmod:alpha_nuke",
+  "turretmod:war_plasma"
  ]
 }

@@ -18,7 +18,7 @@ public final class WarSpec {
     // abilities
     public static final int NONE = 0, FLAME = 1, PUNCH = 2, STOMP = 3, ROCKETS = 4, RAIL = 5, SHIELD = 6, PLASMA = 7, COUNT = 8;
     private static final int[] DURATION = {0, 80, 52, 44, 48, 44, 104, 205};
-    private static final int[] COOLDOWN = {0, 0, 200, 300, 900, 1200, 0, 805}; // plasma: 30 s after it has finished
+    private static final int[] COOLDOWN = {0, 0, 200, 300, 900, 1200, 0, 1205}; // plasma: 50 s after it has finished
 
     public static final float FLAME_RANGE = 16F, FLAME_CONE = 0.9F, FLAME_DAMAGE = 9F;
     public static final int FLAME_EVERY = 5, FLAME_FROM = 8, FLAME_HOLD = 70;
@@ -76,9 +76,28 @@ public final class WarSpec {
         return true;
     }
 
-    /** Whether the next Shield Twerk is due: stage counts the ones already danced. */
-    public static boolean shieldDue(int stage, float health, float max) {
-        return stage < SHIELD_STAGES && health > 0 && health <= max * (0.75F - 0.25F * stage);
+    /** How far above its mark health has to climb before that Shield Twerk is ready again. More than it heals. */
+    public static final float SHIELD_REARM = 0.15F;
+
+    /** The share of health each Shield Twerk starts at: 75%, 50%, 25%. */
+    public static float shieldMark(int stage) {
+        return 0.75F - 0.25F * stage;
+    }
+
+    /** Which Shield Twerk is due, or -1. spent has one bit for each one already danced. */
+    public static int shieldDue(int spent, float health, float max) {
+        for (int stage = 0; stage < SHIELD_STAGES && health > 0; stage++) {
+            if ((spent & 1 << stage) == 0 && health <= max * shieldMark(stage)) return stage;
+        }
+        return -1;
+    }
+
+    /** spent, with every Shield Twerk whose mark it has healed well clear of made ready again. */
+    public static int shieldRearm(int spent, float health, float max) {
+        for (int stage = 0; stage < SHIELD_STAGES; stage++) {
+            if (health >= max * Math.min(1F, shieldMark(stage) + SHIELD_REARM)) spent &= ~(1 << stage);
+        }
+        return spent;
     }
 
     /** What each of the beam's pulses does, so that a full five seconds adds up to PLASMA_DAMAGE. */
