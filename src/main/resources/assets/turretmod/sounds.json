@@ -646,14 +646,6 @@
    }
   ]
  },
- "war_flame": {
-  "subtitle": "subtitles.turretmod.war_flame",
-  "sounds": [
-   {
-    "name": "turretmod:war_flame"
-   }
-  ]
- },
  "war_shield_twerk": {
   "subtitle": "subtitles.turretmod.war_shield_twerk",
   "sounds": [
@@ -668,6 +660,51 @@
   "sounds": [
    {
     "name": "turretmod:war_death",
+    "attenuation_distance": 32
+   }
+  ]
+ },
+ "war_flame_start": {
+  "subtitle": "subtitles.turretmod.war_flame_start",
+  "sounds": [
+   {
+    "name": "turretmod:war_flame_start",
+    "attenuation_distance": 40
+   }
+  ]
+ },
+ "war_flame_loop": {
+  "subtitle": "subtitles.turretmod.war_flame_loop",
+  "sounds": [
+   {
+    "name": "turretmod:war_flame_loop",
+    "attenuation_distance": 40
+   }
+  ]
+ },
+ "war_flame_end": {
+  "subtitle": "subtitles.turretmod.war_flame_end",
+  "sounds": [
+   {
+    "name": "turretmod:war_flame_end",
+    "attenuation_distance": 40
+   }
+  ]
+ },
+ "war_plasma_charge": {
+  "subtitle": "subtitles.turretmod.war_plasma_charge",
+  "sounds": [
+   {
+    "name": "turretmod:war_plasma_charge",
+    "attenuation_distance": 32
+   }
+  ]
+ },
+ "war_plasma_fire": {
+  "subtitle": "subtitles.turretmod.war_plasma_fire",
+  "sounds": [
+   {
+    "name": "turretmod:war_plasma_fire",
     "attenuation_distance": 32
    }
   ]

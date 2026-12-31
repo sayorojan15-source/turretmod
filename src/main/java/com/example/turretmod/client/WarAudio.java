@@ -15,10 +15,13 @@ import net.minecraft.util.RandomSource;
  * on the beat drop. The startup recording and the theme it carries on into are played by BossMusic.
  */
 final class WarAudio {
+    private static final int FLAME_START_TICKS = 72; // the length of the start recording
+
     private WarAudio() {}
 
     static void tick(WarMachine machine) {
         BossMusic.join(machine);
+        flamethrower(machine);
         int age = machine.age();
         if (!machine.saidCoords && due(age, WarSpec.COORDS_AT)) {
             machine.saidCoords = true;
@@ -28,6 +31,58 @@ final class WarAudio {
             machine.saidOnline = true;
             machine.voiceUntil = machine.tickCount + 44;
             line(machine, TurretMod.WAR_VO_ONLINE.get());
+        }
+    }
+
+    /** The start of the flamethrower, the roar it settles into for as long as it burns, and its cut-off. */
+    private static void flamethrower(WarMachine machine) {
+        boolean firing = machine.action() == WarSpec.FLAME && machine.firing() && machine.deathTime == 0;
+        if (firing) {
+            machine.flameGap = 0;
+            if (machine.flameTicks == 0) flame(machine, TurretMod.WAR_FLAME_START.get(), false);
+            if (machine.flameTicks == FLAME_START_TICKS) flame(machine, TurretMod.WAR_FLAME_LOOP.get(), true);
+            machine.flameTicks++;
+        } else if (machine.flameTicks > 0) {
+            // A moment's grace, so a target slipping out of line does not make it stutter.
+            if (++machine.flameGap < 6 && machine.deathTime == 0) {
+                machine.flameTicks++;
+                if (machine.flameTicks == FLAME_START_TICKS + 1) flame(machine, TurretMod.WAR_FLAME_LOOP.get(), true);
+                return;
+            }
+            machine.flameTicks = 0;
+            machine.flameGap = 0;
+            flame(machine, TurretMod.WAR_FLAME_END.get(), false);
+        }
+    }
+
+    private static void flame(WarMachine machine, SoundEvent sound, boolean loop) {
+        Minecraft.getInstance().getSoundManager().play(new Flame(machine, sound, loop));
+    }
+
+    /** One part of the flamethrower's sound. The start and the loop go quiet as soon as the trigger is let go. */
+    private static final class Flame extends AbstractTickableSoundInstance {
+        private final WarMachine machine;
+        private final boolean tail;
+
+        Flame(WarMachine machine, SoundEvent sound, boolean loop) {
+            super(sound, SoundSource.BLOCKS, RandomSource.create());
+            this.machine = machine;
+            this.tail = sound == TurretMod.WAR_FLAME_END.get();
+            this.looping = loop;
+            delay = 0;
+            volume = 1F;
+            x = machine.getX();
+            y = machine.getY() + 3;
+            z = machine.getZ();
+        }
+
+        @Override
+        public void tick() {
+            x = machine.getX();
+            y = machine.getY() + 3;
+            z = machine.getZ();
+            if (!tail && (machine.flameTicks == 0 || machine.isRemoved())) volume -= 0.34F;
+            if (volume <= 0F) stop();
         }
     }
 

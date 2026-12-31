@@ -109,6 +109,11 @@ public final class WarClient {
                 level.addParticle(ParticleTypes.FLASH, machine.getX(), machine.getY() + 4, machine.getZ(), 0, 0, 0);
             }
         }
+        if (action == WarSpec.PLASMA) {
+            Vec3 guns = machine.position().add(0, 5, 0);
+            if (passed(before, t, 0)) sound(TurretMod.WAR_PLASMA_CHARGE.get(), guns, 4F, 1F);
+            if (passed(before, t, WarSpec.PLASMA_FIRE)) sound(TurretMod.WAR_PLASMA_FIRE.get(), guns, 5F, 1F);
+        }
         if (action == WarSpec.PLASMA && t >= WarSpec.PLASMA_FIRE && t < WarSpec.PLASMA_FIRE + WarSpec.PLASMA_TICKS) {
             if (passed(before, t, WarSpec.PLASMA_FIRE)) ArtilleryShake.add(machine.position(), 5F, 40, 12);
             if (machine.tickCount % 6 == 0) ArtilleryShake.add(machine.position(), 1.4F, 32, 8);
@@ -159,7 +164,12 @@ public final class WarClient {
             ArtilleryShake.add(at, 2.5F, 40, 10);
             sparks(level, at.add(0, 4, 0), 24, 0.45);
         }
-        if (t <= 2) Minecraft.getInstance().getSoundManager().stop(TurretMod.WAR_SHIELD.getId(), SoundSource.BLOCKS);
+        if (t <= 2) {
+            var sounds = Minecraft.getInstance().getSoundManager();
+            sounds.stop(TurretMod.WAR_SHIELD.getId(), SoundSource.BLOCKS);
+            sounds.stop(TurretMod.WAR_PLASMA_CHARGE.getId(), SoundSource.BLOCKS);
+            sounds.stop(TurretMod.WAR_PLASMA_FIRE.getId(), SoundSource.BLOCKS);
+        }
         if (t == 1 || t == WarSpec.DEATH_SHOULDER || t == WarSpec.DEATH_ARM || t == WarSpec.DEATH_LAST) {
             ArtilleryShake.add(at, t == 1 ? 5F : 3F, 40, 12);
             level.addParticle(ParticleTypes.EXPLOSION, at.x, at.y + (t == 1 ? 4.5 : 3.5), at.z, 0, 0, 0);

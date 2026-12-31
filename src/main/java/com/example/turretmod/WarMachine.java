@@ -81,6 +81,7 @@ public class WarMachine extends PathfinderMob {
     public boolean sawFall, sawImpact, saidCoords, saidIntro, saidOnline;
     public int voiceUntil, lastStep, heardAction, heardAge;
     private static final byte SPOKE = 101, DANCING = 102;
+    public int flameTicks, flameGap; // client: how long the flamethrower has been heard
     public boolean heardDeath; // client: the death recording has been started
     private int clientAge = -1, actionClock, seenAction, seenStarted = Integer.MIN_VALUE;
 
@@ -164,7 +165,7 @@ public class WarMachine extends PathfinderMob {
             seenAction = action();
             actionClock = Math.max(0, (int) level().getGameTime() - seenStarted);
             // Its recording starts when this client learns of it, so the dance starts there too.
-            if (seenAction == WarSpec.SHIELD && actionClock < 20) actionClock = 0;
+            if ((seenAction == WarSpec.SHIELD || seenAction == WarSpec.PLASMA) && actionClock < 20) actionClock = 0;
         }
     }
 
@@ -275,7 +276,7 @@ public class WarMachine extends PathfinderMob {
         if (tickCount % 20 == 0) {
             drawAggro(level);
             // Repairs itself whenever it has some breathing room.
-            if (getHealth() < getMaxHealth() && hurtTime == 0 && around(8F).isEmpty()) heal(12F);
+            if (getHealth() < getMaxHealth() && hurtTime == 0 && around(8F).isEmpty()) heal(WarSpec.REPAIR);
             if (warned && getHealth() > getMaxHealth() * 0.8F) warned = false;
         }
         if (getHealth() >= getMaxHealth()) shields = 0;
@@ -440,6 +441,10 @@ public class WarMachine extends PathfinderMob {
             yHeadRot = yBodyRot = getYRot();
         }
         if (action == WarSpec.FLAME) {
+            // Keeps the trigger down for as long as nothing better is ready: the start time slides along with it.
+            if (t == WarSpec.FLAME_HOLD && firing() && stillFlaming()) {
+                entityData.set(STARTED, entityData.get(STARTED) + 1);
+            }
             if (!keepDistance()) {
                 if (target != null && distanceTo(target) > WarSpec.FLAME_RANGE - 5) getNavigation().moveTo(target, 0.7);
                 else getNavigation().stop();
@@ -450,11 +455,7 @@ public class WarMachine extends PathfinderMob {
             entityData.set(FIRING, alight);
             if (alight) {
                 if (!was) say(level, WarSpec.VO_BURN, TurretMod.WAR_VO_BURN.get());
-                if (!was || t % 16 == 0) {
-                    level.playSound(null, getX(), getY() + 3, getZ(), TurretMod.WAR_FLAME.get(), SoundSource.BLOCKS,
-                            2.5F, 0.92F + random.nextFloat() * 0.16F);
-                }
-                if (t % WarSpec.FLAME_EVERY == 0) burn(level, t);
+                if (tickCount % WarSpec.FLAME_EVERY == 0) burn(level, t);
             }
             return;
         }
@@ -475,6 +476,17 @@ public class WarMachine extends PathfinderMob {
                 else railguns(level, t);
             }
         }
+    }
+
+    /** Whether the flamethrower would still be the pick if it were choosing now. */
+    private boolean stillFlaming() {
+        if (target == null || !target.isAlive() || !sees(target)) return false;
+        double distance = distanceTo(target);
+        List<Mob> close = around(WarSpec.STOMP_RADIUS);
+        double nearest = close.stream().mapToDouble(this::distanceTo).min().orElse(distance);
+        boolean pressed = getHealth() < getMaxHealth() * WarSpec.LOW_HEALTH || close.size() >= 4;
+        if (cooldowns[WarSpec.STOMP] <= 0 && nearest <= WarSpec.STOMP_RADIUS - 1 && pressed) return false;
+        return WarSpec.choose(cooldowns, distance, nearest, close.size(), target.getMaxHealth()) == WarSpec.FLAME;
     }
 
     private void finish() {
@@ -743,8 +755,10 @@ public class WarMachine extends PathfinderMob {
 
     @Override
     public boolean isInvulnerableTo(DamageSource source) {
-        return super.isInvulnerableTo(source) || age() < WarSpec.LANDED && source.getEntity() == null
-                && !source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY);
+        if (super.isInvulnerableTo(source)) return true;
+        if (source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)) return false; // /kill, the void
+        // Nothing touches it while it dances, nor anything without an owner while it is still on the way down.
+        return action() == WarSpec.SHIELD || age() < WarSpec.LANDED && source.getEntity() == null;
     }
 
     @Override

@@ -17,11 +17,11 @@ public final class WarSpec {
 
     // abilities
     public static final int NONE = 0, FLAME = 1, PUNCH = 2, STOMP = 3, ROCKETS = 4, RAIL = 5, SHIELD = 6, PLASMA = 7, COUNT = 8;
-    private static final int[] DURATION = {0, 80, 52, 44, 48, 44, 104, 160};
-    private static final int[] COOLDOWN = {0, 0, 200, 300, 900, 1200, 0, 1200};
+    private static final int[] DURATION = {0, 80, 52, 44, 48, 44, 104, 205};
+    private static final int[] COOLDOWN = {0, 0, 200, 300, 900, 1200, 0, 805}; // plasma: 30 s after it has finished
 
     public static final float FLAME_RANGE = 16F, FLAME_CONE = 0.9F, FLAME_DAMAGE = 9F;
-    public static final int FLAME_EVERY = 5, FLAME_FROM = 8;
+    public static final int FLAME_EVERY = 5, FLAME_FROM = 8, FLAME_HOLD = 70;
     public static final float PUNCH_REACH = 5F, PUNCH_DAMAGE = 70F, PUNCH_KNOCKBACK = 4.2F, PUNCH_LIFT = 1.25F;
     public static final int PUNCH_HIT = 21;
     public static final float STOMP_RADIUS = 9F, STOMP_DAMAGE = 45F;
@@ -36,14 +36,15 @@ public final class WarSpec {
 
     // Shield Twerk: once each as it drops to 75%, 50% and 25%, and it gains health back when the dance ends
     public static final int SHIELD_STAGES = 3, SHIELD_STEP = 5;
-    public static final float SHIELD_HEAL = 200F;
+    public static final float SHIELD_HEAL = 100F;
+    public static final float REPAIR = 3F; // a second, with no enemy close
     public static final int[] THUMPS = {12, 20, 27};
     public static final int SLAM = 49, TWERK_FROM = 58, TWERK_TO = 92;
     public static final float TWERK_BEAT = 7.2F, TWERK_FIRST = 62F;
 
     // Plasma Overcharge: a charge, then twin beams for five seconds
     public static final float PLASMA_DAMAGE = 450F, PLASMA_RANGE = 48F, PLASMA_WIDTH = 1.4F;
-    public static final int PLASMA_FIRE = 45, PLASMA_TICKS = 100, PLASMA_EVERY = 5;
+    public static final int PLASMA_FIRE = 90, PLASMA_TICKS = 100, PLASMA_EVERY = 5;
 
     // Death: hit, staggering, down and burning, then it goes up
     public static final int DEATH_LEFT = 16, DEATH_SHOULDER = 22, DEATH_LEFT_2 = 48, DEATH_ARM = 93,
